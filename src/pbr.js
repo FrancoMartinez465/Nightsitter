@@ -12,22 +12,32 @@ const NOISE = `precision highp float;varying vec2 u;
   vec3 cell(vec2 p,vec2 P){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,P),o=h2(c);float d=length(g+o*.8+.1-f);if(d<a){b=a;a=d;id=h1(c+7.7);}else b=min(b,d);}return vec3(a,b-a,id);}
   // Hojas caídas: una por celda, girada al azar
   vec3 leaves(vec2 p,vec2 P,float seed){vec2 i=floor(p),f=fract(p);vec3 r=vec3(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,P),o=h2(c+seed);float id=h1(c+seed*1.7),a=id*6.283,s=.34+.3*o.x;vec2 q=g+o-f;q=mat2(cos(a),-sin(a),sin(a),cos(a))*q/s;
-    float w=.42*(1.-q.x*q.x)*(1.+.25*sin(q.x*14.)),d=w-abs(q.y);if(abs(q.x)<1.&&d>0.&&o.y>.22){float k=.3+.6*fract(id*9.3)+.12*smoothstep(0.,.1,d)-.14*smoothstep(.05,0.,abs(q.y));if(k>r.x)r=vec3(k,fract(id*31.7),smoothstep(0.,.08,d));}}return r;}`;
+    float w=.42*(1.-q.x*q.x)*(1.+.25*sin(q.x*14.)),d=w-abs(q.y);if(abs(q.x)<1.&&d>0.&&o.y>.22){float k=.3+.6*fract(id*9.3)+.12*smoothstep(0.,.1,d)-.14*smoothstep(.05,0.,abs(q.y));if(k>r.x)r=vec3(k,fract(id*31.7),smoothstep(0.,.08,d));}}return r;}
+  // Palitos y agujas de pino: uno por celda, con curva. w es el grosor
+  vec2 sticks(vec2 p,vec2 P,float seed,float w,float some){vec2 i=floor(p),f=fract(p),r=vec2(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,P),o=h2(c+seed);float id=h1(c+seed*2.3),a=id*6.283;if(o.y>some)continue;vec2 q=g+o-f;q=mat2(cos(a),-sin(a),sin(a),cos(a))*q;q.y+=(fract(id*7.7)-.5)*.5*q.x*q.x;
+    float t=w*(1.-.5*abs(q.x)),k=smoothstep(t,t*.35,abs(q.y))*smoothstep(.85,.75,abs(q.x));if(k>r.x)r=vec2(k,fract(id*17.3));}return r;}`;
 
 // Cada receta define altura h, color c (lineal) y rugosidad r. "size" es la escala del relieve.
 const RECIPES = {
   dirt: [1024, 5, `float n=fbm(u*6.,vec2(6)),g=fbm(u*48.,vec2(48));vec3 s=cell(u*26.,vec2(26)),b=cell(u*11.+.3,vec2(11));
     float ps=smoothstep(.42,.12,s.x)*step(.45,s.z),pb=smoothstep(.4,.1,b.x)*step(.8,b.z);h=n*.55+g*.22+ps*.28+pb*.5;
-    c=mix(vec3(.17,.155,.135),vec3(.34,.31,.27),n*.7+g*.4);c=mix(c,vec3(.3,.3,.29)*(.6+.8*s.z),ps*.7);c=mix(c,vec3(.33,.32,.3)*(.7+.5*fract(b.z*7.)),pb*.85);c*=.62+.5*h;
-    r=.97-.2*smoothstep(.42,.25,n)-.14*max(ps,pb);`],
+    c=mix(vec3(.17,.155,.135),vec3(.34,.31,.27),n*.7+g*.4);c=mix(c,vec3(.26,.25,.235)*(.6+.8*s.z),ps*.6);c=mix(c,vec3(.33,.32,.3)*(.7+.5*fract(b.z*7.)),pb*.85);
+    float wet=smoothstep(.5,.36,n)*(1.-pb*.6);vec3 k=cell(u*9.+.25*vec2(g,n),vec2(9));float cr=smoothstep(.03,0.,k.y)*smoothstep(.5,.62,fbm(u*4.+8.,vec2(4)))*(1.-max(ps,pb));h-=cr*.35;c*=1.-.45*cr;c*=.62+.5*h;c*=mix(vec3(1.),vec3(.68,.66,.65),wet);
+    vec2 a1=sticks(u*22.,vec2(22),1.,.028,.62),a2=sticks(u*29.+.4,vec2(29),6.,.03,.5),tw=sticks(u*6.+.2,vec2(6),3.,.026,.42);float nd=max(a1.x,a2.x);h+=nd*.13;c=mix(c,mix(vec3(.2,.13,.075),vec3(.42,.29,.16),a1.x>a2.x?a1.y:a2.y),nd*.8);
+    vec3 lf=leaves(u*9.,vec2(9),4.);if(lf.x>.01&&lf.y<.34){h=max(h,.6+lf.x*.4);c=mix(vec3(.17,.1,.06),vec3(.42,.25,.11),fract(lf.y*9.))*(.5+.65*lf.x);}
+    h+=tw.x*.5;c=mix(c,mix(vec3(.12,.095,.075),vec3(.27,.225,.18),tw.y)*(.55+.6*g),tw.x);
+    r=.97-.34*wet-.14*max(ps,pb)*(1.-wet);`],
   floor: [1024, 5, `float n=fbm(u*5.,vec2(5)),g=fbm(u*40.,vec2(40)),nd=fbm(u*vec2(90.,14.),vec2(90,14))*fbm(u*vec2(12.,80.)+3.,vec2(12,80));
     vec3 a=leaves(u*17.,vec2(17),1.),b=leaves(u*13.+.5,vec2(13),5.);h=n*.4+g*.18+nd*.5;c=mix(vec3(.1,.095,.075),vec3(.24,.225,.17),n*.6+g*.5)*(.7+nd*1.2);r=.95;
     if(a.x>.01){h=max(h,.35+a.x*.45);c=mix(vec3(.19,.16,.12),vec3(.4,.33,.22),a.y)*(.55+.6*a.x);r=.78;}
-    if(b.x>.01&&n>.42){h=max(h,.55+b.x*.5);c=mix(vec3(.24,.18,.13),vec3(.47,.36,.2),b.y)*(.5+.6*b.x);r=.72;}`],
+    if(b.x>.01&&n>.42){h=max(h,.55+b.x*.5);c=mix(vec3(.24,.18,.13),vec3(.47,.36,.2),b.y)*(.5+.6*b.x);r=.72;}
+    vec2 a1=sticks(u*24.,vec2(24),1.,.026,.75),a2=sticks(u*31.+.4,vec2(31),6.,.028,.7),tw=sticks(u*5.+.2,vec2(5),3.,.024,.6);float ne=max(a1.x,a2.x);h+=ne*.12;c=mix(c,mix(vec3(.19,.12,.065),vec3(.4,.27,.14),a1.x>a2.x?a1.y:a2.y),ne*.75);
+    float ms=smoothstep(.56,.7,fbm(u*4.+6.,vec2(4)))*(1.-smoothstep(.0,.05,b.x)*.8),mg=fbm(u*110.,vec2(110));h=mix(h,h+.25*mg+.12,ms);c=mix(c,vec3(.085,.12,.035)*(.5+1.5*mg),ms*.85);r=mix(r,.97,ms);
+    h+=tw.x*.55;c=mix(c,mix(vec3(.11,.085,.065),vec3(.25,.205,.165),tw.y)*(.55+.6*g),tw.x);`],
   asphalt: [1024, 2.2, `float n=fbm(u*5.,vec2(5)),g=fbm(u*70.,vec2(70));vec3 s=cell(u*80.,vec2(80)),k=cell(u*3.+.12*vec2(fbm(u*14.,vec2(14)),fbm(u*14.+5.,vec2(14))),vec2(3));
     float cr=smoothstep(.035,.0,k.y)*smoothstep(.4,.55,n+.1*k.z);h=.5+(1.-s.x)*.3+g*.15-cr*.9;c=vec3(.085,.086,.092)*(.75+.7*s.z)*(.75+.5*n);c=mix(c,vec3(.02),cr*.85);r=.9-.12*step(.7,s.z);`],
-  bark: [1024, 9, `vec2 p=u*vec2(17.,4.);p+=(vec2(fbm(u*vec2(6.,5.),vec2(6,5)),fbm(u*vec2(24.,9.)+3.,vec2(24,9)))-.5)*vec2(1.5,.9);float n=fbm(u*vec2(40.,8.),vec2(40,8));vec3 s=cell(p,vec2(17,4));float m=fbm(u*5.+9.,vec2(5));
-    float ridge=smoothstep(-.12,.5,s.y+.6*(n-.5));h=ridge*.7+n*.35*ridge;c=mix(vec3(.066,.053,.044),vec3(.185,.153,.126)*(.8+.4*s.z),ridge)*(.68+.62*n);c=mix(c,vec3(.12,.15,.075),smoothstep(.55,.75,m)*.55*ridge);r=.96;`],
+  bark: [1024, 9, `vec2 p=u*vec2(15.,7.);p+=(vec2(fbm(u*vec2(6.,7.),vec2(6,7)),fbm(u*vec2(24.,15.)+3.,vec2(24,15)))-.5)*vec2(1.7,1.3);float n=fbm(u*vec2(48.,20.),vec2(48,20)),fl=fbm(u*vec2(96.,60.)+5.,vec2(96,60));vec3 s=cell(p,vec2(15,7));float m=fbm(u*5.+9.,vec2(5));
+    float ridge=smoothstep(-.12,.5,s.y+.6*(n-.5));h=ridge*.7+n*.35*ridge+fl*.16*ridge;float split=smoothstep(.06,0.,abs(fract(p.y*2.+.6*n)-.5))*ridge*step(.35,s.z);h-=split*.22;c=mix(vec3(.066,.053,.044),vec3(.185,.153,.126)*(.8+.4*s.z),ridge)*(.68+.62*n)*(.72+.56*fl);c*=1.-.35*split;c=mix(c,vec3(.12,.15,.075),smoothstep(.55,.75,m)*.55*ridge);r=.96;`],
   slats: [1024, 5, `BOARDS(u.x,u.y)`], boards: [1024, 5, `BOARDS(u.y,u.x)`],
   stone: [1024, 8, `vec2 w=u*5.+.35*vec2(fbm(u*6.,vec2(6)),fbm(u*6.+4.,vec2(6)));vec3 s=cell(w*vec2(.8,1.2),vec2(4,6));float n=fbm(u*14.,vec2(14)),g=fbm(u*60.,vec2(60)),e=smoothstep(.03,.2,s.y);
     h=e*(.62+.25*s.z)+n*.3*e+g*.1;c=mix(vec3(.09,.085,.078),mix(vec3(.17,.17,.165),vec3(.36,.335,.3),s.z)*(.5+.8*n)*(.8+.4*g),e);c=mix(c,vec3(.13,.16,.09),smoothstep(.55,.72,fbm(u*4.+2.,vec2(4)))*.4);r=.93-.1*s.z*e;`],
@@ -46,13 +56,17 @@ const BOARDS = (x, y) => `float bx=${x}*8.,id=floor(bx),x=fract(bx),q=h1(vec2(id
   float edge=smoothstep(0.,.045,x)*smoothstep(1.,.955,x);h=edge*.75+gr*.28+fine*.07-knot*.12;
   c=vec3(.31,.27,.225)*(.62+.6*q)*(.45+1.05*gr)*(.85+.25*fine);c=mix(c,vec3(.075,.05,.035),knot*.8);c*=.14+.86*edge;r=.86-.16*gr;`;
 
-let sets = null, lite = false;
-export function bakeMaterials(renderer) {
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), stage = new THREE.Scene().add(quad), eye = new THREE.Camera(), old = renderer.getRenderTarget(), max = Math.min(8, renderer.capabilities.getMaxAnisotropy()); quad.frustumCulled = false; sets = {};
-  for (const [name, [size, bump, code]] of Object.entries(RECIPES)) {
+let sets = null, lite = false, baked = -1;
+const fine = { value: 1 }, GROUND = ['dirt', 'floor', 'bark', 'asphalt'], ROUGH = [...GROUND, 'slats', 'boards', 'stone', 'plaster'];
+// level: 0 normal, 1 el piso y las cortezas al doble, 2 todo al doble. Se puede volver a llamar: las texturas son las mismas, con más puntos.
+export function bakeMaterials(renderer, level = 0) {
+  if (level === baked) return; const was = baked; baked = level; const sizeOf = (name, size, l) => (l > 1 || (l === 1 && GROUND.includes(name)) ? size * 2 : size), sharpest = renderer.capabilities.getMaxAnisotropy();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), stage = new THREE.Scene().add(quad), eye = new THREE.Camera(), old = renderer.getRenderTarget(), max = Math.min(level > 1 ? 16 : 8, sharpest); quad.frustumCulled = false; sets ??= {};
+  for (const [name, [base, bump, code]] of Object.entries(RECIPES)) {
+    const size = sizeOf(name, base, level); if (sets[name] && was >= 0 && size === sizeOf(name, base, was)) { for (const t of [sets[name].map, sets[name].normal]) if (t.anisotropy !== max) { t.anisotropy = max; } if (level < 2 === was < 2) continue; }
     const body = code.replace(/BOARDS\((.*?),(.*?)\)/, (_, a, b) => BOARDS(a, b)), out = {};
     for (const kind of ['map', 'normal']) {
-      const rt = new THREE.WebGLRenderTarget(size, size, { type: kind === 'map' ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: max });
+      const rt = sets[name]?.[kind + 'RT'] || new THREE.WebGLRenderTarget(size, size, { type: kind === 'map' ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: max }); rt.dispose(); rt.setSize(size, size); rt.texture.anisotropy = max; out[kind + 'RT'] = rt;
       const surf = `void surf(vec2 u,out float h,out vec3 c,out float r){h=0.;c=vec3(.2);r=.9;${body}}`;
       quad.material = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `${NOISE}${surf}
         void main(){float h,r,x,y;vec3 c;surf(u,h,c,r);${kind === 'map' ? 'gl_FragColor=vec4(max(c,0.),clamp(r,.05,1.));' : `vec2 e=vec2(1./${size}.,0.);vec3 q;float z;surf(fract(u+e.xy),x,q,z);surf(fract(u+e.yx),y,q,z);gl_FragColor=vec4(normalize(vec3((h-x)*${bump.toFixed(1)},(h-y)*${bump.toFixed(1)},${(1 / Math.sqrt(size / 512) * 0.55).toFixed(3)}))*.5+.5,1.);`}}` });
@@ -101,14 +115,16 @@ export const rounded = (m) => { for (const k of [m, m.userData.simple]) if (k) p
 export function pbr(name, { over, normal = 1, ...o } = {}) {
   const full = new THREE.MeshStandardMaterial({ map: sets[name].map, normalMap: sets[name].normal, metalness: 0, ...o }), { metalness, roughness, ...plain } = o, simple = new THREE.MeshLambertMaterial({ map: sets[name].map, ...plain });
   full.normalScale.setScalar(normal);
-  for (const m of [full, simple]) patch(m, 'pbr' + (over || ''), (sh) => {
-    let f = sh.fragmentShader, map = 'vec4 surf=texture2D(map,vMapUv);', nor = '';
+  for (const m of [full, simple]) patch(m, 'pbr' + (over || '') + (m === full && ROUGH.includes(name) ? 'cerca' : ''), (sh) => {
+    let f = sh.fragmentShader, map = 'vec4 surf=texture2D(map,vMapUv);', nor = ''; const close = m === full && ROUGH.includes(name);
     if (over) {
       sh.uniforms.map2 = { value: sets[over].map }; sh.uniforms.normal2 = { value: sets[over].normal };
       sh.vertexShader = 'attribute float blend;varying float vBlend;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlend=blend;');
       f = 'uniform sampler2D map2,normal2;varying float vBlend;\n' + f;
-      map += 'vec4 surf2=texture2D(map2,vMapUv*.83);float mixK=smoothstep(.3,.7,vBlend+(dot(surf2.rgb-surf.rgb,vec3(1.)))*.5);surf=mix(surf,surf2,mixK);'; nor = 'mapN=mix(mapN,texture2D(normal2,vNormalMapUv*.83).xyz*2.-1.,mixK);';
+      map += 'vec4 surf2=texture2D(map2,vMapUv*.83);vec4 far1=texture2D(map,vMapUv*.17+.3),far2=texture2D(map2,vMapUv*.071+.6);float wide=dot(far1.rgb,vec3(1.6)),wide2=dot(far2.rgb,vec3(2.2));float mixK=smoothstep(.34,.66,vBlend+dot(surf2.rgb-surf.rgb,vec3(1.))*.5+(wide-.42)*.9*(1.-abs(vBlend*2.-1.)));surf=mix(surf,surf2,mixK);surf.rgb*=clamp(.62+wide*.5+wide2*.5,.6,1.35);'; nor = 'mapN=mix(mapN,texture2D(normal2,vNormalMapUv*.83).xyz*2.-1.,mixK);';
     }
+    // De cerca se suma una segunda capa del mismo material, mucho más chica: así no se ve borroso al agacharse o pegarse a una pared
+    if (close) { sh.uniforms.fine = fine; f = 'uniform float fine;\n' + f; map += 'float nearK=fine*smoothstep(7.,1.2,length(vViewPosition));if(fine>.5){vec3 mic=texture2D(map,vMapUv*4.7+.37).rgb,avg=textureLod(map,vec2(.5),9.).rgb;surf.rgb*=mix(1.,clamp(dot(mic,vec3(1.))/max(dot(avg,vec3(1.)),.01),.45,1.7),nearK*.42);}'; nor += 'if(fine>.5)mapN.xy+=(texture2D(normalMap,vNormalMapUv*4.7+.37).xy*2.-1.)*.55*nearK;'; }
     f = f.replace('#include <map_fragment>', map + 'diffuseColor.rgb*=surf.rgb;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*surf.a;');
     if (nor) f = f.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', nor + 'mapN.xy *= normalScale;'));
     sh.fragmentShader = f;

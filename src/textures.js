@@ -5,7 +5,9 @@ let seed = 7;
 export const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); };
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
-function tex(c, color = true) { const t = new THREE.CanvasTexture(c); if (color) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+// Lo mismo, dibujado k veces más grande: mismas medidas, más nitidez
+function sharp(w, h, k) { const [c, g] = canvas(w * k, h * k); g.scale(k, k); return [c, g]; }
+function tex(c, color = true) { const t = new THREE.CanvasTexture(c); if (color) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 // Tabla de madera con las letras caladas, como los carteles de los parques nacionales
 export function plank(text, w, h, size, arrow) {
@@ -65,7 +67,7 @@ export function ground() {
 }
 
 export function grass() {
-  const [c, g] = canvas(256, 128);
+  const [c, g] = sharp(256, 128, 4);
   for (let i = 0; i < 95; i++) {
     const x = rnd(14, 242), h = rnd(40, 122), bend = rnd(-34, 34), l = rnd(30, 56) | 0;
     g.strokeStyle = `hsl(${rnd(58, 92) | 0} ${rnd(8, 19) | 0}% ${l}%)`; g.lineWidth = rnd(1.4, 3.4);
@@ -75,7 +77,7 @@ export function grass() {
 }
 
 export function pine() {
-  const [c, g] = canvas(256, 512);
+  const [c, g] = sharp(256, 512, 3);
   g.fillStyle = '#241d17'; g.fillRect(124, 60, 8, 452);
   for (let y = 14; y < 470; y += 7) {
     const reach = Math.pow(y / 470, 0.8) * 112 * rnd(0.55, 1.05);
@@ -83,7 +85,7 @@ export function pine() {
       const len = reach * rnd(0.6, 1.1), drop = len * rnd(0.22, 0.5);
       for (let i = 0; i < len; i += 3) {
         const x = 128 + s * i, yy = y + (i / len) ** 1.4 * drop;
-        g.strokeStyle = `hsl(${rnd(92, 140) | 0} ${rnd(12, 26) | 0}% ${rnd(10, 27) | 0}%)`; g.lineWidth = 2;
+        g.strokeStyle = `hsl(${rnd(92, 140) | 0} ${rnd(12, 26) | 0}% ${rnd(10, 27) | 0}%)`; g.lineWidth = 1.7;
         g.beginPath(); g.moveTo(x, yy); g.lineTo(x + s * rnd(1, 8), yy + rnd(4, 15)); g.stroke();
       }
     }
@@ -182,16 +184,18 @@ export function fromSVG(svg, w, h) {
 // Cortina con pliegues
 export const curtain = () => lines('#d8cdb8', 32, (g, x, w) => { const q = g.createLinearGradient(x, 0, x + w, 0); q.addColorStop(0, 'rgba(60,40,20,.55)'); q.addColorStop(0.5, 'rgba(255,250,235,.5)'); q.addColorStop(1, 'rgba(60,40,20,.45)'); g.fillStyle = q; g.fillRect(x, 0, w, 256); });
 
+// Una hoja con punta y nervadura
+function leaf(g, x, y, a, b, turn) { g.save(); g.translate(x, y); g.rotate(turn); g.beginPath(); g.moveTo(-a, 0); g.bezierCurveTo(-a * 0.5, -b * 1.25, a * 0.35, -b * 1.1, a * 1.1, 0); g.bezierCurveTo(a * 0.35, b * 1.1, -a * 0.5, b * 1.25, -a, 0); g.fill(); g.strokeStyle = 'rgba(40,16,4,.38)'; g.lineWidth = 0.45; g.beginPath(); g.moveTo(-a * 1.35, 0); g.lineTo(a * 0.9, 0); g.stroke(); g.restore(); }
 // Árbol de otoño: ramas peladas y, si hay follaje, manchones de hojas
 export function autumn(leaves) {
-  const [c, g] = canvas(512, 512); g.lineCap = 'round'; const tips = [];
+  const [c, g] = sharp(512, 512, 3); g.lineCap = 'round'; const tips = [];
   const branch = (x, y, a, len, w) => {
     const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len; g.strokeStyle = `hsl(28 ${rnd(8, 16) | 0}% ${rnd(15, 26) | 0}%)`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
     if (w < 1.6) return tips.push([x2, y2]); if (w < 6) tips.push([x2, y2]);
     const n = w > 9 ? 3 : 2; for (let i = 0; i < n; i++) branch(x2, y2, a + (i - (n - 1) / 2) * rnd(0.5, 0.85) + rnd(-0.16, 0.16), len * rnd(0.68, 0.86), w * 0.62);
   };
   branch(256, 512, -Math.PI / 2 + 0.04, 125, 17);
-  if (leaves) for (const [x, y] of tips) for (let i = 0; i < 9; i++) { g.fillStyle = `hsl(${rnd(14, 40) | 0} ${rnd(45, 72) | 0}% ${rnd(20, 42) | 0}%)`; g.beginPath(); g.ellipse(x + rnd(-24, 24), y + rnd(-20, 22), rnd(2, 6), rnd(2, 5), rnd(0, 3), 0, 7); g.fill(); }
+  if (leaves) for (const [x, y] of tips) for (let i = 0; i < 9; i++) { g.fillStyle = `hsl(${rnd(14, 40) | 0} ${rnd(45, 72) | 0}% ${rnd(20, 42) | 0}%)`; leaf(g, x + rnd(-24, 24), y + rnd(-20, 22), rnd(2, 6) * 1.35, rnd(2, 5) * 0.95, rnd(0, 3) * 2.1); }
   return tex(c);
 }
 
@@ -204,6 +208,29 @@ export function asphalt() {
 }
 
 // Cartel de ruta con texto
+// Pintura vieja comida por el óxido
+export function rust() {
+  const [c, g] = canvas(1024, 1024); g.fillStyle = '#8f8d78'; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 2600; i++) { g.fillStyle = rnd() < 0.5 ? `rgba(60,58,44,${rnd(0.03, 0.14)})` : `rgba(210,206,184,${rnd(0.03, 0.12)})`; g.fillRect(rnd(0, 1024), rnd(0, 1024), rnd(1, 5), rnd(4, 60)); }
+  for (let i = 0; i < 120; i++) { const x = rnd(0, 1024), y = rnd(0, 1024), R = rnd(8, 95) * rnd(0.4, 1); for (let j = 0; j < 46; j++) { const a = rnd(0, 6.3), d = R * Math.sqrt(rnd()), q = rnd(3, 6 + R * 0.24) * (1.15 - d / R); g.fillStyle = `rgba(${rnd(70, 128) | 0},${rnd(34, 58) | 0},${rnd(14, 28) | 0},${rnd(0.35, 0.85)})`; for (const ox of [-1024, 0, 1024]) { g.beginPath(); g.ellipse(x + Math.cos(a) * d + ox, y + Math.sin(a) * d * 0.8, q, q * rnd(0.6, 1), a, 0, 7); g.fill(); } } if (R > 26) for (let j = 0; j < 7; j++) { const px = x + rnd(-R, R) * 0.7, l = rnd(30, 170), k = g.createLinearGradient(0, y, 0, y + l); k.addColorStop(0, 'rgba(96,46,18,.6)'); k.addColorStop(1, 'rgba(96,46,18,0)'); g.fillStyle = k; g.fillRect(px, y, rnd(2, 7), l); } }
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(28,14,8,${rnd(0.2, 0.6)})`; g.beginPath(); g.arc(rnd(0, 1024), rnd(0, 1024), rnd(0.6, 2.6), 0, 7); g.fill(); }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Pinito aromatizante: cartón impreso, con las ramas marcadas y el borde claro
+export function airPine() {
+  const [c, g] = canvas(384, 512); g.fillStyle = '#2f6b34'; g.fillRect(0, 0, 384, 512);
+  for (let i = 0; i < 2600; i++) { const x = rnd(0, 384), y = rnd(0, 512), k = (x - 192) / 192; g.strokeStyle = rnd() < 0.5 ? `rgba(14,48,22,${rnd(0.2, 0.6)})` : `rgba(120,178,92,${rnd(0.12, 0.42)})`; g.lineWidth = rnd(1, 2.4); g.beginPath(); g.moveTo(x, y); g.lineTo(x + k * 16 + rnd(-3, 3), y + rnd(8, 20)); g.stroke(); }
+  for (const y of [150, 280, 425]) { const q = g.createLinearGradient(0, y - 46, 0, y + 12); q.addColorStop(0, 'rgba(6,26,12,0)'); q.addColorStop(0.75, 'rgba(6,26,12,.6)'); q.addColorStop(1, 'rgba(6,26,12,0)'); g.fillStyle = q; g.fillRect(0, y - 46, 384, 58); }
+  g.fillStyle = '#e9e2c4'; g.beginPath(); g.roundRect(108, 330, 168, 62, 10); g.fill(); g.fillStyle = '#23512a'; g.font = '800 40px "National Park", sans-serif'; g.textAlign = 'center'; g.fillText('BOSQUE', 192, 375, 150); g.fillStyle = '#5b4a33'; g.fillRect(140, 436, 104, 76);
+  return tex(c);
+}
+// Soga: hebras torcidas
+export function rope() {
+  const [c, g] = canvas(64, 64); g.fillStyle = '#4a3b26'; g.fillRect(0, 0, 64, 64);
+  for (let k = -2; k < 4; k++) { for (let i = 0; i < 14; i++) { const o = k * 21.3 + i * 1.35, e = Math.sin((i / 13) * Math.PI); g.strokeStyle = `rgb(${60 + e * 92 + rnd(-14, 14) | 0},${48 + e * 76 + rnd(-12, 12) | 0},${30 + e * 50 | 0})`; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, o); g.lineTo(64, o + 64 / 3 * 2); g.stroke(); } }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
 export function roadSign(rows, w, h, back, ink) {
   const [c, g] = canvas(w, h); g.fillStyle = ink; g.fillRect(0, 0, w, h); g.fillStyle = back; g.beginPath(); g.roundRect(10, 10, w - 20, h - 20, 18); g.fill();
   g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';

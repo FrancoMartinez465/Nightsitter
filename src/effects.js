@@ -31,12 +31,31 @@ export function createBloom(renderer, draw) {
   };
 }
 
+// Sombra de contacto: donde dos cosas se juntan (el pie de un tronco, el pasto, los marcos) llega menos luz.
+// Sale de la profundidad: por cada punto se mira alrededor cuánto lo tapan sus vecinos.
+export function createContact(draw) {
+  const opt = { depthBuffer: false, format: THREE.RedFormat }, raw = new THREE.WebGLRenderTarget(4, 4, opt), out = new THREE.WebGLRenderTarget(4, 4, opt), mat = (uniforms, fragmentShader, defines = {}) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, defines, vertexShader: VS, fragmentShader });
+  const shared = { depth: { value: null }, inv: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, zoom: { value: 1 }, aspect: { value: 1 } }, POS = 'uniform sampler2D depth;uniform mat4 inv;uniform vec2 px;varying vec2 u;vec3 at(vec2 p){vec4 q=inv*vec4(p*2.-1.,texture2D(depth,p).r*2.-1.,1.);return q.xyz/q.w;}';
+  const look = mat(shared, `${POS}uniform float zoom,aspect;
+    void main(){if(texture2D(depth,u).r>.99999){gl_FragColor=vec4(1.);return;}vec3 p=at(u),r=at(u+vec2(px.x,0.)),l=at(u-vec2(px.x,0.)),t=at(u+vec2(0.,px.y)),b=at(u-vec2(0.,px.y));
+    vec3 dx=abs(r.z-p.z)<abs(p.z-l.z)?r-p:p-l,dy=abs(t.z-p.z)<abs(p.z-b.z)?t-p:p-b,n=normalize(cross(dx,dy));
+    float z=-p.z,R=.7,rad=min(.16,R*zoom*.5/z),a=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),s=0.;
+    for(int i=0;i<TAPS;i++){float k=(float(i)+.5)/float(TAPS),g=a+k*6.2832*5.;vec3 v=at(u+vec2(cos(g)/aspect,sin(g))*rad*k)-p;float d=dot(v,v),f=max(0.,R*R-d);s+=f*f*f*max(0.,(dot(v,n)-.012-.0022*z)/(d+.012));}
+    float o=max(0.,1.-s*3.1/(R*R*R*R*R*R)/float(TAPS)*.72);gl_FragColor=vec4(mix(o,1.,smoothstep(26.,44.,z)));}`, { TAPS: 12 });
+  const calm = mat({ ...shared, t: { value: null } }, `${POS}uniform sampler2D t;void main(){float z=at(u).z,w=0.,s=0.;for(int x=-2;x<2;x++)for(int y=-2;y<2;y++){vec2 q=u+(vec2(x,y)+.5)*px;float k=1./(.03+abs(at(q).z-z));s+=texture2D(t,q).r*k;w+=k;}gl_FragColor=vec4(s/w);}`);
+  let taps = 0; return {
+    texture: out.texture, get on() { return taps > 0; },
+    resize(w, h, n, scale) { taps = n; for (const r of [raw, out]) r.setSize(n ? Math.max(2, (w * scale) | 0) : 2, n ? Math.max(2, (h * scale) | 0) : 2); shared.px.value.set(1 / raw.width, 1 / raw.height); if (n && look.defines.TAPS !== n) { look.defines.TAPS = n; look.needsUpdate = true; } },
+    render(camera, depth) { shared.depth.value = depth; shared.inv.value.copy(camera.projectionMatrixInverse); shared.zoom.value = camera.projectionMatrix.elements[5]; shared.aspect.value = camera.aspect; draw(look, raw); calm.uniforms.t.value = raw.texture; draw(calm, out); },
+  };
+}
+
 // Pasada final: brillo, corrección de color, viñeta y grano
 export const createGrade = () => new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
-  uniforms: { t: { value: null }, glow: { value: null }, glowOn: { value: 0 }, fog: { value: null }, fogOn: { value: 0 }, depth: { value: null }, fogPx: { value: new THREE.Vector2() }, time: { value: 0 }, bright: { value: 1 }, tired: { value: 0 }, sharp: { value: 0.42 }, dark: { value: 0 }, size: { value: new THREE.Vector2() } },
+  uniforms: { t: { value: null }, glow: { value: null }, glowOn: { value: 0 }, fog: { value: null }, fogOn: { value: 0 }, contact: { value: null }, contactOn: { value: 0 }, depth: { value: null }, fogPx: { value: new THREE.Vector2() }, time: { value: 0 }, bright: { value: 1 }, tired: { value: 0 }, sharp: { value: 0.42 }, dark: { value: 0 }, size: { value: new THREE.Vector2() } },
   vertexShader: VS,
-  fragmentShader: `uniform sampler2D t,glow,fog,depth;uniform vec2 fogPx;uniform float time,bright,dark,glowOn,fogOn,tired,sharp;uniform vec2 size;varying vec2 u;
+  fragmentShader: `uniform sampler2D t,glow,fog,depth,contact;uniform float contactOn;uniform vec2 fogPx;uniform float time,bright,dark,glowOn,fogOn,tired,sharp;uniform vec2 size;varying vec2 u;
     float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     float far(vec2 p){return 1./(1.0008-texture2D(depth,p).r);}
     // La niebla se calcula en chico: al agrandarla se respetan los bordes de las cosas
@@ -45,6 +64,7 @@ export const createGrade = () => new THREE.ShaderMaterial({
     vec3 c=texture2D(t,u).rgb;vec2 px=1./size;
     // Enfoque: realza los bordes finos sin tocar los brillos fuertes
     vec3 soft=(texture2D(t,u+vec2(px.x,0.)).rgb+texture2D(t,u-vec2(px.x,0.)).rgb+texture2D(t,u+vec2(0.,px.y)).rgb+texture2D(t,u-vec2(0.,px.y)).rgb)*.25;c=max(c+clamp((c-soft)*sharp/(1.+max(dot(c,vec3(.33)),dot(soft,vec3(.33)))*6.),-c*.35,c*.35+.004),0.);
+    if(contactOn>.5){float o=texture2D(contact,u).r;c*=mix(vec3(1.),mix(vec3(.05,.06,.08),vec3(1.),o),.85*(1.-smoothstep(.8,2.5,dot(c,vec3(.33)))));}
     if(fogOn>.5){vec4 f=haze();c=c*f.a+f.rgb;}
     if(glowOn>.5)c+=texture2D(glow,u).rgb*.22;
     c*=bright*(1.-dark);c*=1.-r*(.95+tired*1.5);

@@ -1,6 +1,6 @@
 // Preferencias y personaje elegido. Quedan guardados en este navegador.
 const KEY = 'hollow-creek';
-export const DEFAULTS = { quality: 'mid', qualityChosen: false, brightness: 100, volume: 70, sensitivity: 100, shake: 100, fov: 62, subtitles: true };
+export const DEFAULTS = { quality: 'high', qualityChosen: false, brightness: 100, volume: 70, sensitivity: 100, shake: 100, fov: 62, subtitles: true };
 
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* sin guardado */ }

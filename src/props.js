@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tube, noise, around, hash, mix } from './body.js';
 
-const { sin, cos, PI } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z);
+const { sin, cos, abs, max, PI } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lean = (g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); return g; };
 export const join = (list) => mergeGeometries(list.map((g) => { const o = lean(g.index ? g : g); if (!o.attributes.color) o.setAttribute('color', new THREE.BufferAttribute(new Float32Array(o.attributes.position.count * 3).fill(1), 3)); if (!o.index) o.setIndex([...Array(o.attributes.position.count).keys()]); return o; }));
 
@@ -40,27 +40,6 @@ export function fallenTree(len, r0 = 0.46, r1 = 0.27) {
   return { bark: join(bark), wood: join(wood), soil: join(soil), leaf: join(leaf) };
 }
 
-/* Un sedán de los noventa, de afuera. Mira hacia -z. Devuelve geometrías por material. */
-export function sedan() {
-  const Z = (z, y, rx, ry, e = 3.6) => ({ p: [0, y, z], d: [0, 0, 1], r: [rx, ry], e });
-  const paint = [tube([Z(-2.26, 0.6, 0.6, 0.08), Z(-2.22, 0.6, 0.76, 0.17), Z(-2.05, 0.61, 0.84, 0.23), Z(-1.4, 0.63, 0.88, 0.28), Z(-0.9, 0.65, 0.89, 0.305), Z(0.6, 0.66, 0.89, 0.31), Z(1.5, 0.66, 0.88, 0.31), Z(2.0, 0.65, 0.84, 0.28), Z(2.2, 0.64, 0.78, 0.2), Z(2.24, 0.63, 0.6, 0.1)], { n: 60, seg: 52, warp: (th, l, o) => { const x = Math.abs(sin(th)), a = Math.min(Math.abs(o[2] + 1.35), Math.abs(o[2] - 1.35)); return -0.04 * Math.exp(-((a / 0.34) ** 4)) * x * (cos(th) < 0 ? 0 : 1) + 0.012 * Math.exp(-(((cos(th) - 0.1) / 0.09) ** 2)) * x; } })];
-  const Y = (y, z, rx, rz) => ({ p: [0, y, z], r: [rx, rz], e: 3.2 });
-  const glass = [tube([Y(0.86, 0.32, 0.8, 1.42), Y(0.95, 0.3, 0.785, 1.3), Y(1.18, 0.26, 0.7, 1.0), Y(1.36, 0.24, 0.62, 0.78)], { n: 16, seg: 56 })];
-  paint.push(tube([Y(1.34, 0.24, 0.635, 0.8), Y(1.375, 0.24, 0.62, 0.78), Y(1.41, 0.24, 0.5, 0.62), Y(1.425, 0.24, 0.02, 0.02)], { n: 14, seg: 56 }));
-  const bar = (a, b, w) => { const p = V(...a), q = V(...b), g = new THREE.BoxGeometry(w, p.distanceTo(q), 0.05); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), q.clone().sub(p).normalize())); const m = p.add(q).multiplyScalar(0.5); return g.translate(m.x, m.y, m.z); };
-  const dark = [], chrome = [], light = [], red = [];
-  for (const k of [-1, 1]) {
-    paint.push(bar([k * 0.71, 0.9, -0.93], [k * 0.565, 1.37, -0.42], 0.07), bar([k * 0.795, 0.9, 0.32], [k * 0.63, 1.37, 0.3], 0.08), bar([k * 0.7, 0.9, 1.55], [k * 0.56, 1.37, 0.9], 0.11));
-    paint.push(tube([[-0.86, 0.02], [-0.82, 0.07], [-0.74, 0.075], [-0.7, 0.05]].map(([z, r]) => ({ p: [k * 0.99, 0.98, z], d: [0, 0, 1], r: [r * 1.35, r], e: 2.6 })), { n: 8, seg: 16 }));
-    for (const z of [-1.35, 1.35]) { dark.push(new THREE.TorusGeometry(0.235, 0.085, 12, 30).scale(1, 1, 1.25).rotateY(PI / 2).translate(k * 0.79, 0.315, z)); chrome.push(new THREE.CylinderGeometry(0.17, 0.19, 0.05, 24).rotateZ(PI / 2).translate(k * 0.85, 0.315, z)); for (let i = 0; i < 5; i++) dark.push(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8).rotateZ(PI / 2).translate(k * 0.855, 0.315 + 0.1 * cos(i * 1.257), z + 0.1 * sin(i * 1.257))); }
-    light.push(new THREE.SphereGeometry(1, 16, 10).scale(0.15, 0.075, 0.06).translate(k * 0.62, 0.68, -2.17)); red.push(new THREE.SphereGeometry(1, 14, 8).scale(0.17, 0.07, 0.05).translate(k * 0.6, 0.74, 2.2)); chrome.push(new THREE.BoxGeometry(0.02, 0.02, 0.16).translate(k * 0.9, 0.8, 0.12));
-  }
-  for (const z of [-2.22, 2.2]) dark.push(tube([[-0.86, 0.03], [-0.8, 0.075], [0, 0.085], [0.8, 0.075], [0.86, 0.03]].map(([x, r]) => ({ p: [x, 0.42, z + Math.sign(z) * -0.12 * (x / 0.86) ** 4 * 1.6], d: [1, 0, 0], r: [r, r] })), { n: 24, seg: 14 }));
-  dark.push(new THREE.BoxGeometry(0.82, 0.11, 0.05).translate(0, 0.67, -2.235)); for (let i = 0; i < 4; i++) chrome.push(new THREE.BoxGeometry(0.8, 0.007, 0.02).translate(0, 0.63 + i * 0.027, -2.265)); chrome.push(new THREE.BoxGeometry(0.32, 0.12, 0.012).translate(0, 0.56, 2.25));
-  dark.push(new THREE.BoxGeometry(1.62, 0.2, 3.9).translate(0, 0.34, 0));
-  return { paint: join(paint), glass: join(glass), dark: join(dark), chrome: join(chrome), light: join(light), red: join(red) };
-}
-
 // La linterna suelta, acostada en el piso: mira hacia +z
 export function lampModel() {
   const cyl = (r0, r1, l, z) => new THREE.CylinderGeometry(r1, r0, l, 22).rotateX(PI / 2).translate(0, 0, z);
@@ -68,9 +47,45 @@ export function lampModel() {
 }
 
 // Rama seca que se desprende: el quiebre claro, ramitas y un poco de pinocha
+// Tronco parado: raíces que se abren al pie y un contorno irregular. Va de y = -0.6 a h.
+export function trunkShape(low, high, h, seg = 18, turns = 2) {
+  const rows = 14, g = new THREE.CylinderGeometry(1, 1, 1, seg, rows, true), p = g.attributes.position, u = g.attributes.uv, foot = low / 1.2;
+  for (let i = 0; i < p.count; i++) { const k = (p.getY(i) + 0.5) ** 2.3, y = -0.6 + (h + 0.6) * k, th = Math.atan2(p.getX(i), p.getZ(i)), up = max(0, y) / foot, f = Math.exp(-up * 0.75), root = max(0, 0.5 + 0.5 * cos(th * 5 + 1.3 * sin(th * 2 + low * 9))) ** 1.6; const r = mix(low, high, max(0, y) / h) * (1 + f * (0.16 + 0.62 * root) + 0.035 * sin(th * 3 + y * 0.7) + 0.02 * sin(th * 7 - y * 1.9)); p.setXYZ(i, sin(th) * r, y, cos(th) * r); u.setXY(i, u.getX(i) * turns, max(0, y) / 2.1); }
+  g.computeVertexNormals(); const N = g.attributes.normal; for (let j = 0; j <= rows; j++) { const a = j * (seg + 1), b = a + seg, v = V(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize(); for (const k of [a, b]) N.setXYZ(k, v.x, v.y, v.z); } return g;
+}
+
+/* Una camioneta de campo de los cincuenta, abandonada hace décadas: chapa clara comida por el óxido, sin un faro,
+   vidrios rotos, ruedas desinfladas y la caja llena de yuyos. Mira hacia -z. */
+export function pickup() {
+  const L = { shell: [], dark: [], rubber: [], chrome: [], glass: [], wood: [] }, box = (k, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => L[k].push(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z));
+  const slab = (pts, w, bevel, x = 0, holes = []) => { const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))); for (const h of holes) s.holes.push(new THREE.Path(h.map(([z, y]) => new THREE.Vector2(z, y)))); return new THREE.ExtrudeGeometry(s, { depth: w - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 10 }).translate(0, 0, -w / 2 + bevel).rotateY(-PI / 2).translate(x, 0, 0); };
+  const arc = (z, y, rz, ry, a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => { const t = a + ((b - a) * i) / n; return [z + cos(t) * rz, y + sin(t) * ry]; });
+  // Trompa redondeada, cabina y caja
+  L.shell.push(slab([[-0.62, 0.6], [-0.62, 1.2], ...arc(-1.55, 0.92, 0.62, 0.3, PI * 0.42, PI), [-2.17, 0.6]], 1.02, 0.09));
+  const door = [[-0.5, 1.26], [-0.32, 1.66], [0.18, 1.68], [0.2, 1.26]]; for (const k of [-1, 1]) L.shell.push(slab([[-0.7, 0.58], [-0.7, 1.2], ...arc(-0.02, 1.52, 0.44, 0.3, PI * 0.86, PI * 0.5, 6), ...arc(0.12, 1.5, 0.28, 0.32, PI * 0.5, 0, 6), [0.4, 0.58]], 0.09, 0.03, k * 0.76, [door]));
+  L.shell.push(slab([...arc(-0.02, 1.52, 0.46, 0.31, PI * 0.8, PI * 0.5, 6), ...arc(0.12, 1.5, 0.3, 0.33, PI * 0.5, PI * 0.12, 6), [0.2, 1.7], [-0.25, 1.72]], 1.5, 0.05)); box('shell', 1.5, 0.66, 0.06, 0, 0.94, 0.38); box('shell', 1.46, 0.2, 0.06, 0, 1.68, 0.36); box('dark', 1.44, 0.1, 1.05, 0, 0.62, -0.15); box('dark', 1.3, 0.42, 0.2, 0, 1.0, 0.2, -0.18); L.dark.push(new THREE.TorusGeometry(0.17, 0.015, 8, 22).rotateX(-0.9).translate(0.36, 1.22, -0.34));
+  for (const x of [-0.72, 0.72]) box('shell', 0.07, 0.5, 0.05, x, 1.44, -0.56, 0.42);
+  for (const k of [-1, 1]) box('shell', 0.06, 0.46, 1.95, k * 0.7, 1.0, 1.42, 0, 0, k * 0.03); box('shell', 1.4, 0.46, 0.05, 0, 1.0, 0.46); box('shell', 1.38, 0.05, 0.46, 0.02, 0.7, 2.62, 0.35, 0, 0.05); for (let i = 0; i < 7; i++) if (i !== 4) box('wood', 0.17, 0.035, 1.9, -0.57 + i * 0.19, 0.78, 1.42, 0, 0, hash(i, 2, 5) * 0.05);
+  // Guardabarros inflados y ruedas en el piso
+  for (const k of [-1, 1]) for (const [z, y, front] of [[-1.5, 0.5, 1], [1.5, 0.5, 0]]) {
+    const n = 18, m = 10, g = new THREE.PlaneGeometry(1, 1, n, m), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5, t = -0.12 + u * (PI + 0.24), w = v * PI * 0.5, r = 0.47 + 0.1 * sin(w); p.setXYZ(i, k * (0.56 + 0.4 * sin(w) ** 0.8), y - 0.06 + sin(t) * r * (0.92 + 0.08 * cos(w)) - 0.07 * (1 - cos(w * 2)) * 0.5, z + cos(t) * r * (front ? 1.12 : 1.05)); } if (k < 0) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const q = a[i]; a[i] = a[i + 1]; a[i + 1] = q; } } g.computeVertexNormals(); L.shell.push(g);
+    const flat = new THREE.TorusGeometry(0.27, 0.105, 12, 28).rotateY(PI / 2); { const q = flat.attributes.position; for (let i = 0; i < q.count; i++) { const yy = q.getY(i); if (yy < -0.24) { q.setY(i, -0.24 + (yy + 0.24) * 0.25); q.setX(i, q.getX(i) * 1.35); } } flat.computeVertexNormals(); } L.rubber.push(flat.translate(k * 0.78, 0.27, z)); L.chrome.push(new THREE.SphereGeometry(0.2, 16, 8, 0, PI * 2, 0, PI / 2).scale(1, 0.35, 1).rotateZ(-k * PI / 2).translate(k * 0.8, 0.27, z));
+  }
+  // Parrilla, paragolpes torcido, un faro sano y el otro hueco
+  for (let i = 0; i < 6; i++) box('chrome', 0.86 - i * 0.03, 0.028, 0.03, 0, 1.0 - i * 0.065, -2.19 - 0.012 * sin(i), 0, 0, (hash(i, 7, 3) - 0.5) * 0.07); box('dark', 0.84, 0.38, 0.03, 0, 0.84, -2.165); box('chrome', 1.7, 0.13, 0.05, 0.03, 0.47, -2.24, 0, 0.05, -0.07); box('chrome', 1.5, 0.1, 0.05, 0, 0.5, 2.55, 0, 0, 0.04);
+  for (const k of [-1, 1]) { L.shell.push(new THREE.SphereGeometry(0.15, 18, 12).scale(1, 1, 1.25).translate(k * 0.62, 0.9, -1.95)); L.chrome.push(new THREE.TorusGeometry(0.125, 0.016, 8, 24).translate(k * 0.62, 0.9, -2.1)); L[k > 0 ? 'glass' : 'dark'].push(new THREE.SphereGeometry(0.118, 16, 8, 0, PI * 2, 0, PI / 2).scale(1, k > 0 ? 0.35 : 0.08, 1).rotateX(-PI / 2).translate(k * 0.62, 0.9, -2.1)); }
+  // Astillas de vidrio que quedaron en los marcos
+  for (let i = 0; i < 12; i++) { const s = 0.09 + 0.16 * hash(i, 3, 8), g = new THREE.BufferGeometry(), up = i % 3 === 0; g.setAttribute('position', new THREE.Float32BufferAttribute([-s * 0.7, 0, 0, s * 0.6, 0, 0, (hash(i, 5, 2) - 0.5) * s, (up ? -1 : 1) * s * 1.5, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2)); g.setIndex([0, 1, 2]); g.computeVertexNormals(); g.rotateX(0.42).translate(-0.6 + i * 0.11, up ? 1.63 : 1.23, up ? -0.46 : -0.64); L.glass.push(g); }
+  const plain = (g) => { const q = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n); return q; };
+  return Object.fromEntries(Object.entries(L).map(([k, v]) => { const list = v.map(plain), g = new THREE.BufferGeometry(); for (const [n, s] of [['position', 3], ['normal', 3], ['uv', 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(list.flatMap((q) => [...q.attributes[n].array]), s)); if (k === 'shell') { const p = g.attributes.position, u = g.attributes.uv, N = g.attributes.normal; for (let i = 0; i < p.count; i++) abs(N.getX(i)) > 0.6 ? u.setXY(i, p.getZ(i) / 2.4, p.getY(i) / 2.4) : abs(N.getY(i)) > 0.6 ? u.setXY(i, p.getX(i) / 2.4 + 0.3, p.getZ(i) / 2.4) : u.setXY(i, p.getX(i) / 2.4 + 0.6, p.getY(i) / 2.4); } return [k, g]; }));
+}
+
 export function brokenBranch() {
-  const bark = [limb([[-1.7, 0, 0], [-0.7, 0.09, 0.05], [0.4, 0.02, -0.04], [1.7, 0.16, 0.06]], 0.1, 0.03, 12, 22, 4, [1, 1])], wood = [], leaf = [];
+  const bark = [limb([[-1.7, 0, 0], [-0.7, 0.09, 0.05], [0.4, 0.02, -0.04], [1.7, 0.16, 0.06]], 0.115, 0.022, 12, 22, 4, [1, 1])], wood = [], leaf = [];
   for (let i = 0; i < 9; i++) { const g = new THREE.ConeGeometry(0.02 + 0.012 * hash(i, 1, 1), 0.16 + 0.2 * hash(i, 2, 1), 5).rotateZ(PI / 2 + (hash(i, 3, 1) - 0.5) * 0.3); const a = i * 2.4; g.translate(-1.76 - 0.05 * hash(i, 4, 1), cos(a) * 0.05, sin(a) * 0.05); wood.push(g); }
-  for (let i = 0; i < 11; i++) { const x = -0.9 + i * 0.25, k = i % 2 ? 1 : -1, l = 0.35 + 0.5 * hash(i, 5, 1), y = 0.05 + (hash(i, 6, 1) - 0.35) * 0.5, e = [x + l * 0.7, y + 0.1, k * l]; bark.push(limb([[x, 0.05, 0], [x + l * 0.3, y * 0.6 + 0.06, k * l * 0.45], e], 0.026, 0.006, 6, 8, i)); if (i % 3 !== 1) for (const r of [0.3, 1.8]) { const g = new THREE.PlaneGeometry(0.55, 0.85).translate(0, 0.3, 0).rotateY(r).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(0.7, 0.1, k).normalize())).translate((x + e[0]) / 2, e[1] * 0.8, e[2] * 0.6); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(4).fill([0, 0.7, 0.7]).flat(), 3)); leaf.push(g); } }
+  for (let i = 0; i < 15; i++) {
+    const x = -0.95 + i * 0.185, k = i % 2 ? 1 : -1, l = (0.4 + 0.45 * hash(i, 5, 1)) * (1.15 - i * 0.035), y = 0.05 + (hash(i, 6, 1) - 0.4) * 0.5, a = V(x, 0.05, 0), b = V(x + l * 0.3, y * 0.6 + 0.06, k * l * 0.45), e = V(x + l * 0.75, y + 0.04, k * l), dir = e.clone().sub(a).normalize(); bark.push(limb([a, b, e], 0.017, 0.004, 6, 8, i)); if (i % 5 === 3) continue;
+    for (let n = 0; n < 5; n++) { const t = 0.3 + n * 0.17, side = n === 4 ? 0 : n % 2 ? 1 : -1, d = dir.clone().applyAxisAngle(V(0, 1, 0), side * 0.75), at = a.clone().lerp(e, t), size = 0.5 - n * 0.05; for (const r of [0.2 + n, 1.77 + n]) { const g = new THREE.PlaneGeometry(size * 0.55, size).translate(0, size * 0.42, 0).rotateY(r).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d)).translate(at.x, at.y, at.z); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(4).fill([0, 0.7, 0.7]).flat(), 3)); leaf.push(g); } }
+  }
   return { bark: join(bark), wood: join(wood), leaf: join(leaf) };
 }

@@ -55,11 +55,11 @@ export function createSky(renderer, azimuth = [-0.42, -0.9]) {
     fragmentShader: `precision highp float;varying vec2 u;uniform vec3 sun;${SCATTER}
       void main(){float a=(u.x-.5)*6.2831853,e=u.y*u.y*1.5707963+.002;gl_FragColor=vec4(scatter(vec3(sin(a)*cos(e),sin(e),-cos(a)*cos(e)),sun)*1e2,1.);}` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bake), stage = new THREE.Scene().add(quad), eye = new THREE.Camera(); quad.frustumCulled = false;
-  const uniforms = { mist: { value: new THREE.Vector3() }, day: { value: 0 }, sun: { value: new THREE.Vector3() }, lut: { value: lut.texture }, gain: { value: 0 } };
+  const uniforms = { mist: { value: new THREE.Vector3() }, wood: { value: 0 }, airSun: { value: air.sun }, airGlow: { value: air.glow }, day: { value: 0 }, sun: { value: new THREE.Vector3() }, lut: { value: lut.texture }, gain: { value: 0 } };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false, uniforms,
     vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 p;uniform float day,gain;uniform vec3 sun,mist;uniform sampler2D lut;
+    fragmentShader: `varying vec3 p;uniform float day,gain,wood;uniform vec3 sun,mist,airSun,airGlow;uniform sampler2D lut;
       float h2(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
       float n2(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
       vec3 air(vec3 d){return texture2D(lut,vec2(atan(d.x,-d.z)/6.2831853+.5,sqrt(asin(clamp(d.y,0.,1.))/1.5707963))).rgb*gain;}
@@ -75,6 +75,8 @@ export function createSky(renderer, azimuth = [-0.42, -0.9]) {
         c+=k*smoothstep(0.,.3,day);
       }
       c=mix(c,mist,(1.-smoothstep(-.02,.17,h))*.9*(1.-smoothstep(.12,.5,day)));
+      // Adentro del monte el horizonte es niebla, del mismo color que la que tapa los árboles: así no quedan agujeros al fondo
+      if(wood>.5)c=mix(c,mist+airGlow*pow(.16/(1.36-1.2*dot(d,airSun)),1.5),1.-smoothstep(.03,.2,h));
       gl_FragColor=vec4(c,1.);}`,
   }));
   sky.renderOrder = -1; sky.frustumCulled = false;

@@ -51,7 +51,7 @@ body:not(.flat) #menu :focus-visible{outline:none}
 fieldset{border:0;margin:0;padding:0}
 legend{padding:0;font-weight:600;margin-bottom:8px}
 fieldset p{color:var(--dim);font-size:15px;margin-top:6px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--line);border-radius:5px;background:#060807b3}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:2px solid var(--line);border-radius:5px;background:#060807b3}
 .seg input{position:absolute;opacity:0;width:1px;height:1px}
 .seg label{display:grid;place-items:center;min-height:44px;cursor:pointer;font-weight:600}
 .seg input:checked+label{background:var(--bone);color:#17130c}

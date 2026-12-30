@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import * as T from './textures.js';
 import { CHARACTERS, FIGURE } from './characters.js';
 import { createBody } from './body.js';
-import { sedan } from './props.js';
+import { trunkShape } from './props.js';
+import { sedan, carMaterials } from './car.js';
 import { SIGN } from './title.js';
-import { createBloom, createGrade } from './effects.js';
+import { createBloom, createGrade, createContact } from './effects.js';
 import { createWalker } from './walk.js';
 import { createHouse, CHIMNEY, LIVING } from './house.js';
 import { createSky } from './sky.js';
@@ -15,13 +16,16 @@ import { createScares } from './scares.js';
 import { createTrail, START, FIGURE_AT, HIDE, bendX, rise, creekBed, valley, BED } from './trail.js';
 import { createDrive } from './drive.js';
 import { createVolume } from './volume.js';
+import { settings } from './settings.js';
 import { bakeMaterials, pbr, patch, upright, rounded, setLite, uvs } from './pbr.js';
 
 const { rnd } = T;
+// tex: detalle de las texturas; contact: sombras de contacto; lamp: sombras que tira la linterna
 const QUALITY = {
-  low: { scale: 0.7, max: 1, msaa: 0, trees: 0.45, grass: 0.35, shadow: 1024, bloom: 0, fog: 0, steps: 0 },
-  mid: { scale: 1, max: 1, msaa: 4, trees: 0.75, grass: 0.7, shadow: 2048, bloom: 4, fog: 0.34, steps: 14 },
-  high: { scale: 1, max: 2, msaa: 4, trees: 1, grass: 1, shadow: 2048, bloom: 5, fog: 0.5, steps: 28 },
+  low: { scale: 0.7, max: 1, msaa: 0, trees: 0.45, grass: 0.35, shadow: 1024, bloom: 0, fog: 0, steps: 0, tex: 0, contact: 0, lamp: 0 },
+  mid: { scale: 1, max: 1, msaa: 4, trees: 0.75, grass: 0.7, shadow: 2048, bloom: 4, fog: 0.34, steps: 14, tex: 0, contact: 0, lamp: 0 },
+  high: { scale: 1, max: 2, msaa: 4, trees: 1, grass: 1, shadow: 2048, bloom: 5, fog: 0.5, steps: 28, tex: 1, contact: 10, lamp: 1024 },
+  ultra: { scale: 1.2, max: 2, msaa: 4, trees: 1, grass: 1, shadow: 4096, bloom: 5, fog: 0.5, steps: 32, tex: 2, contact: 18, lamp: 2048 },
 };
 const TREES = 260, GRASS = 2600;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -37,7 +41,7 @@ const height = (x, z) => { const g = slopeAt(x, z), k = 1 - smooth(7.5, 11.5, Ma
 export async function createScene(canvas, reduced, onStep) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
-  bakeMaterials(renderer);
+  bakeMaterials(renderer, QUALITY[settings.quality]?.tex);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070b0a);
   scene.fog = new THREE.FogExp2(0x0a100e, 0.036);
@@ -97,7 +101,7 @@ export async function createScene(canvas, reduced, onStep) {
   const crownG = cross(6.5, 13, 3), walls = []; // con qué se choca al caminar: [x1, z1, x2, z2, grosor]
   const bark = T.wood(true), trunk = rounded(pbr('bark', { color: 0xcdc0b2 }));
   for (const [x, z, r] of [[-4.2, -7, 0.22], [-6, -10.5, 0.3], [-3.6, -13, 0.2], [5.6, -7.5, 0.26], [9.6, -5, 0.3], [11.6, -11, 0.24], [-7.5, -5.5, 0.28], [10.5, -7, 0.3], [6.2, -2.4, 0.24], [-5, 6, 0.3], [5.6, 7, 0.26], [-3.8, 9.5, 0.22], [4.4, 11, 0.24]]) {
-    const t = add(uvs(new THREE.CylinderGeometry(r * 0.6, r * 1.15, 14, 12), 1, 6), trunk, x, height(x, z) + 6.8, z); t.rotation.set(rnd(-0.04, 0.04), rnd(0, 6), rnd(-0.04, 0.04)); t.castShadow = true; walls.push([x, z, x, z, r]);
+    const t = add(trunkShape(r * 1.15, r * 0.6, 13.8, 24, 2), trunk, x, height(x, z), z); t.rotation.set(rnd(-0.04, 0.04), rnd(0, 6), rnd(-0.04, 0.04)); t.castShadow = true; walls.push([x, z, x, z, r]);
     const c = new THREE.InstancedMesh(crownG, pines.material, 1); c.setMatrixAt(0, m4.compose(new THREE.Vector3(x, height(x, z) + 7.6, z), q.setFromAxisAngle(up, x * 3), new THREE.Vector3(0.75, 1, 0.75))); c.frustumCulled = false; scene.add(c);
   }
 
@@ -146,14 +150,14 @@ export async function createScene(canvas, reduced, onStep) {
   ['Jugar', 'Elegir personaje', 'Opciones', 'Salir del juego'].forEach((t, i) => planks.push(board(t, 1.5, 0.31, 1.77 - i * 0.375, 122, true, [-0.014, 0.02, -0.008, 0.026][i])));
 
   // El auto quedó atrás, con las luces prendidas
-  { const g = sedan(), M = { paint: new THREE.MeshStandardMaterial({ color: 0x2b4148, roughness: 0.42, metalness: 0.25 }), glass: new THREE.MeshStandardMaterial({ color: 0x07090a, roughness: 0.12 }), dark: lambert({ color: 0x0d0e0f }), chrome: new THREE.MeshStandardMaterial({ color: 0x8c9192, roughness: 0.35, metalness: 0.6 }), light: new THREE.MeshBasicMaterial({ color: 0xfff2d2 }), red: new THREE.MeshBasicMaterial({ color: 0x9a120c }) };
+  { const g = sedan(), M = carMaterials(0x2b4148);
     for (const k in g) { const m = add(g[k], M[k], 0, 0, 2.2, car); m.userData.car = true; } }
-  for (const x of [-0.68, 0.68]) { sprite(0xf0f6e4, 5, 0.75, car, x, 0.8, -0.1); sprite(0xffffff, 0.9, 1, car, x, 0.8, -0.15).material.color.multiplyScalar(2.6); const ray = sprite(0xcfe2ff, 1, 0.5, car, x, 0.8, -0.16); ray.scale.set(7, 0.16, 1); }
+  const shine = []; for (const x of [-0.5, 0.5]) { sprite(0xf0f6e4, 5, 0.75, car, x, 0.65, -0.1); sprite(0xffffff, 0.9, 1, car, x, 0.65, -0.15).material.color.multiplyScalar(2.6); const ray = sprite(0xcfe2ff, 1, 0.5, car, x, 0.65, -0.16); ray.scale.set(7, 0.16, 1); } car.traverse((o) => { if (o.isSprite) shine.push([o.material, o.material.opacity]); });
 
   // Tu sombra sobre el camino. Si te quedás quieto, deja de ser una sola.
   // Los cuerpos: los dos personajes y el otro
   const people = CHARACTERS.map((c, i) => { const b = createBody(c.id); b.side = i ? -1 : 1; scene.add(b.group); return b; }), ghost = createBody('otro'); ghost.group.visible = false; scene.add(ghost.group);
-  let me = 1; const act = { kind: null, t: 0 }, scares = createScares({ scene, height: (x, z) => trail.ground(x, z) ?? height(x, z), trunk, T });
+  let me = 1; const act = { kind: null, t: 0 }, scares = createScares({ scene, height: (x, z) => trail.ground(x, z) ?? height(x, z), trunk, T, snag: trail.snag });
 
   // Luces
   const hemi = new THREE.HemisphereLight(0x8fa6a0, 0x1a1d16, 0.34); scene.add(hemi);
@@ -165,7 +169,7 @@ export async function createScene(canvas, reduced, onStep) {
   const MOON = new THREE.Vector3(-5.5, 9, 8.5), PALE = new THREE.Color(0xb9cfe0), disc = sprite(0xdfe9ee, 1, 1, sky, 0, 0, 0); disc.position.copy(MOON).normalize().multiplyScalar(80); disc.scale.setScalar(13); disc.visible = false;
   const torch = new THREE.SpotLight(0xf6f3e2, 0, 48, 0.125, 0.8, 0.95), halo = new THREE.SpotLight(0xdfe6d6, 0, 30, 0.42, 1, 1.6);
   const rear = new THREE.PointLight(0xdfe8d4, 0, 22, 1.3); rear.position.set(0.5, 1.4, 10.5); scene.add(rear);
-  scene.add(torch, halo, torch.target); halo.target = torch.target;
+  torch.shadow.bias = -0.002; torch.shadow.normalBias = 0.03; torch.shadow.radius = 2.5; torch.shadow.camera.near = 1.7; torch.shadow.autoUpdate = false; scene.add(torch, halo, torch.target); halo.target = torch.target;
 
   // Pasada final: grano de cámara vieja, viñeta y brillo
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
@@ -175,6 +179,8 @@ export async function createScene(canvas, reduced, onStep) {
   const draw = (material, to) => { fsq.material = material; renderer.setRenderTarget(to); renderer.render(fscene, fcam); };
   const bloom = createBloom(renderer, draw); post2.uniforms.glow.value = bloom.texture;
   const volume = createVolume(draw); post2.uniforms.fog.value = volume.texture; post2.uniforms.depth.value = target.depthTexture;
+
+  const contact = createContact(draw); post2.uniforms.contact.value = contact.texture;
 
   // Casa: posición, piso del porche y paredes
   const GATE = START - 5; // sin la linterna no se pasa de acá
@@ -214,7 +220,7 @@ export async function createScene(canvas, reduced, onStep) {
   const NIGHT = { fog: new THREE.Color(0x0a100e), up: new THREE.Color(0x8fa6a0), down: new THREE.Color(0x1a1d16), sun: new THREE.Color(0xa9c0cc) }, DUSK = { fog: new THREE.Color(0.075, 0.062, 0.066), up: new THREE.Color(0xb3a6b4), down: new THREE.Color(0x3a3026), sun: new THREE.Color(0xe79a72) };
   const DEEP = new THREE.Color(0.021, 0.031, 0.04); let lowY = 0;
   function daylight(day) {
-    heaven.set(day); heaven.haze(scene.fog, (s?.walking ? 0.105 : 0.05) * day + 0.012, s?.walking ? DEEP : NIGHT.fog, day, (s?.walking ? 0.34 : 0.16) * day); scene.fog.density = s?.walking ? 0.029 - 0.009 * day : 0.036 - 0.014 * day; if (!s?.walking) heaven.low(0, 0);
+    heaven.uniforms.wood.value = s?.walking ? 1 : 0; heaven.set(day); heaven.haze(scene.fog, (s?.walking ? 0.105 : 0.05) * day + 0.012, s?.walking ? DEEP : NIGHT.fog, day, (s?.walking ? 0.34 : 0.16) * day); scene.fog.density = s?.walking ? 0.029 - 0.009 * day : 0.036 - 0.014 * day; if (!s?.walking) heaven.low(0, 0);
     hemi.color.copy(NIGHT.up).lerp(DUSK.up, day); hemi.groundColor.copy(NIGHT.down).lerp(DUSK.down, day); hemi.intensity = 0.34 + 3.2 * day; moon.color.copy(NIGHT.sun).lerp(DUSK.sun, day); moon.intensity = 0.3 + 1.6 * day;
     if (s.walking) { hemi.intensity = 1.5 + 2.7 * day; moon.color.copy(PALE).lerp(DUSK.sun, day * 0.5); moon.intensity = 2.5 + 0.4 * day; } trail.sheen.set(0.03, 0.045, 0.055).multiplyScalar(1 + 5 * day);
   }
@@ -231,11 +237,12 @@ export async function createScene(canvas, reduced, onStep) {
 
   function layout() {
     W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
-    const o = QUALITY[quality]; drive.resize(W / H); const dpr = Math.min(devicePixelRatio || 1, o.max) * o.scale;
+    const o = QUALITY[quality], reach = o.shadow > 2048 ? 15 : o.shadow > 1024 ? 12 : 9; Object.assign(moon.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach }); moon.shadow.camera.updateProjectionMatrix(); drive.resize(W / H); const dpr = Math.min((devicePixelRatio || 1) * o.scale, o.max);
     renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
     target.dispose(); target.samples = o.msaa; target.setSize(Math.max(1, (W * dpr) | 0), Math.max(1, (H * dpr) | 0));
     post2.uniforms.size.value.set(W * dpr, H * dpr);
     bloom.resize(target.width, target.height, o.bloom); post2.uniforms.glowOn.value = o.bloom ? 1 : 0; volume.resize(target.width, target.height, o.fog, o.steps); post2.uniforms.fogPx.value.set(1 / (target.width * (o.fog || 1)), 1 / (target.height * (o.fog || 1)));
+    contact.resize(target.width, target.height, o.contact, 0.5); post2.uniforms.contactOn.value = o.contact ? 1 : 0;
     camera.aspect = W / H; portrait = W / H < 0.95; camera.fov = s.walking ? s.fov : portrait ? 58 : 50; camera.updateProjectionMatrix();
     const tan = Math.tan(((portrait ? 58 : 50) * Math.PI) / 360), wide = tan * camera.aspect;
     // En vertical, la cámara se aleja hasta que el cartel entra entero
@@ -264,7 +271,7 @@ export async function createScene(canvas, reduced, onStep) {
 
   function setQuality(name) {
     people.forEach((p) => p.firstPerson(false));
-    quality = name; const o = QUALITY[name];
+    quality = QUALITY[name] ? name : 'mid'; const o = QUALITY[quality]; bakeMaterials(renderer, o.tex); torch.castShadow = !!o.lamp; if (o.lamp) torch.shadow.mapSize.setScalar(o.lamp); torch.shadow.map?.dispose(); torch.shadow.map = null; torch.shadow.needsUpdate = true;
     pines.count = TREES * o.trees; tufts.count = GRASS * o.grass; trail.quality(o); drive.quality(o); setLite(name === 'low', scene, drive.scene);
     beams.shadow.mapSize.set(o.shadow, o.shadow); beams.shadow.map?.dispose(); beams.shadow.map = null; moon.shadow.mapSize.setScalar(o.shadow); moon.shadow.map?.dispose(); moon.shadow.map = null; layout();
   }
@@ -289,6 +296,7 @@ export async function createScene(canvas, reduced, onStep) {
       volume.spot(0, torch, s.walking ? 0.0007 : 0.001); volume.spot(1, beams, 0.0016); volume.lamp(0, winLight, 0.03); volume.lamp(1, doorLight, 0.03);
       volume.render(eye, target.depthTexture);
     }
+    if (contact.on) contact.render(eye, target.depthTexture);
     post2.uniforms.fogOn.value = foggy ? 1 : 0; bloom.render(target); draw(post2, null);
   }
 
@@ -301,16 +309,17 @@ export async function createScene(canvas, reduced, onStep) {
       const [tx, , tz] = trail.spot(HIDE, FIGURE_AT), l = Math.hypot(tx - w.x, tz - w.z) || 1, dx = (tx - w.x) / l, dz = (tz - w.z) / l; let sx = dz, sz = -dx; if (sx > 0) { sx = -sx; sz = -sz; }
       const going = act.kind === 'leave', hide = going ? smooth(0, 1.2, act.t) : 0, out = going ? 1 - hide : smooth(0, 2.2, act.t);
       if (going && act.t > 1.4) return haunt(null); // ya no se la ve: cuando llegás, atrás del árbol no hay nadie
-      const x = tx + dx * 0.62 + sx * mix(-0.2, 0.25, out), z = tz + dz * 0.62 + sz * mix(-0.2, 0.25, out), yaw = Math.atan2(w.x - x, w.z - z), k = Math.sign(sx * Math.cos(yaw) - sz * Math.sin(yaw)) || 1; g.position.set(x, height(x, z), z); g.rotation.y = yaw; ghost.pose({ t, nod: 0.1 }); const J = ghost.joints, q = out * out; J.spine.rotation.z = -k * 0.2 * q; J.chest.rotation.z = -k * 0.24 * q; J.neck.rotation.z = -k * 0.16 * q; J.head.rotation.z = -k * (0.12 + 0.3 * smooth(2.5, 6, act.t) * !going) * q; g.updateMatrixWorld(true);
+      const x = tx + dx * 0.62 + sx * mix(-0.2, 0.25, out), z = tz + dz * 0.62 + sz * mix(-0.2, 0.25, out), yaw = Math.atan2(w.x - x, w.z - z), k = Math.sign(sx * Math.cos(yaw) - sz * Math.sin(yaw)) || 1; g.position.set(x, height(x, z), z); g.rotation.y = yaw; ghost.pose({ t, nod: 0.1 }); const J = ghost.joints, q = out * out; const lean = J.head.rotation.z * 0.5; J.spine.rotation.z = -k * 0.2 * q; J.chest.rotation.z = -k * 0.24 * q; J.neck.rotation.z = -k * 0.16 * q; J.head.rotation.z = -k * (0.12 + 0.42 * smooth(2.5, 6, act.t) * !going) * q + lean; g.updateMatrixWorld(true);
       ghost.reach(k > 0 ? 'L' : 'R', v.set(tx + sx * 0.5 + dx * 0.12, g.position.y + mix(1.2, 1.42, out), tz + sz * 0.5 + dz * 0.12), 0.9);
     }
     else if (act.kind === 'cross') { const x = act.x0 + act.dir * act.t * 7.4; g.position.set(x, height(x, act.z), act.z); g.rotation.y = act.dir * Math.PI / 2; ghost.pose({ gait: 1, run: 0.75, phase: act.t * 10.5, t }); if (act.t > 2.6) haunt(null); }
-    else if (act.kind === 'face') { g.rotation.y = Math.atan2(w.x - g.position.x, w.z - g.position.z); ghost.pose({ t: t * 9, nod: 0.3, tired: 0.6 }); ghost.joints.head.rotation.z = 0.5 + Math.sin(t * 40) * 0.05; g.position.addScaledVector(v.set(w.x - g.position.x, 0, w.z - g.position.z).normalize(), dt * 1.6); if (act.t > act.long) haunt(null); }
+    else if (act.kind === 'face') { g.rotation.y = Math.atan2(w.x - g.position.x, w.z - g.position.z); ghost.pose({ t: t * 5, nod: 0.16, tired: 0.6 }); ghost.joints.head.rotation.z = 0.42 + Math.sin(t * 40) * 0.06; { const J = ghost.joints, a = smooth(0, 0.4, act.t); for (const [k, m] of [['L', 1], ['R', -1]]) { J['up' + k].rotation.set(-0.75 * a - (m < 0 ? 0.25 * a : 0), 0, m * (0.3 + 0.25 * a)); J['fo' + k].rotation.set(-0.9 * a, 0, -m * 0.25 * a); J['ha' + k].rotation.x = -0.55 * a + 0.1 * Math.sin(t * 34 + m); } } g.position.addScaledVector(v.set(w.x - g.position.x, 0, w.z - g.position.z).normalize(), Math.min(dt * 1.6, Math.hypot(w.x - g.position.x, w.z - g.position.z) - 1.25)); if (act.t > act.long) haunt(null); }
   }
   function haunt(kind) {
     const w = walker.p; act.kind = kind; act.t = 0; ghost.group.visible = !!kind; if (!kind) return;
-    if (kind === 'cross') { act.dir = Math.random() < 0.5 ? 1 : -1; act.z = w.z - 15; act.x0 = roadX(act.z) - act.dir * 9.5; ghost.group.position.set(act.x0, height(act.x0, act.z), act.z); }
-    if (kind === 'face') { act.long = 0.75; const x = w.x - Math.sin(w.yaw) * 3.6, z = w.z - Math.cos(w.yaw) * 3.6; ghost.group.position.set(x, height(x, z), z); }
+    if (kind === 'cross') { act.dir = Math.random() < 0.5 ? 1 : -1; act.z = w.z - 13 - 1.3 * Math.hypot(w.vx, w.vz); // cruza siempre a unos 13 m, vengas caminando o corriendo
+      act.x0 = roadX(act.z) - act.dir * 9.5; ghost.group.position.set(act.x0, height(act.x0, act.z), act.z); }
+    if (kind === 'face') { act.long = 0.75; const far = 3 + 0.55 * Math.hypot(w.vx, w.vz), x = w.x - Math.sin(w.yaw) * far, z = w.z - Math.cos(w.yaw) * far; ghost.group.position.set(x, height(x, z), z); }
   }
 
   // Mientras lee la nota o abre, el cuerpo se acomoda solo frente a la puerta
@@ -344,9 +353,9 @@ export async function createScene(canvas, reduced, onStep) {
       camera.rotation.set(w.pitch + jolt * 0.05 * Math.sin(t * 47) + dip * (0.004 + 0.011 * run) * k1 + gasp * 0.01, w.yaw + way * (0.003 + 0.009 * run) * k1, -way * (0.006 + 0.012 * run) * k1 - w.side * 0.012 * s.shake, 'YXZ');
       const fov = s.fov + 6 * run * Math.min(1, s.shake); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
       s.light += ((s.torchOn ? 1 : 0) - s.light) * (1 - Math.exp(-dt * 9));
-      const b = people[me], J = b.joints; b.pose({ gait: w.bob, run, down: smooth(1.62, 0.92, w.eye), light: s.light, phase: w.phase, t, tired: w.tired, pitch: w.pitch }); b.firstPerson(true);
+      const b = people[me], J = b.joints; b.pose({ gait: w.bob, run, down: smooth(1.62, 0.92, w.eye), light: s.light, phase: w.phase + Math.PI / 2 + 0.25, t, tired: w.tired, pitch: w.pitch }); b.firstPerson(true);
       b.group.rotation.y = w.yaw + Math.PI; b.group.position.set(w.x, w.y, w.z); b.group.updateMatrixWorld(true); J.head.getWorldPosition(v); b.group.position.x += w.x - v.x + Math.sin(w.yaw) * 0.13; b.group.position.z += w.z - v.z + Math.cos(w.yaw) * 0.13;
-      moon.target.position.set(w.x, w.y, w.z - 2); moon.position.copy(moon.target.position).addScaledVector(MOON, 1.7); moon.shadow.needsUpdate = true; stalk(t, dt);
+      moon.target.position.set(w.x, w.y, w.z - 2); moon.position.copy(moon.target.position).addScaledVector(MOON, 1.7); moon.shadow.needsUpdate = true; torch.shadow.needsUpdate = torch.castShadow; stalk(t, dt);
       camera.updateMatrixWorld(); note.update(s.paused ? 0 : dt, camera, s.light, s.houseLit ? 1 : 0); first.update(s.paused ? 0 : dt, camera, 0, 1.15); people[me].meshes.metal.visible = first.st.step === 3 && first.st.t > 0.98;
       { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, 0.45); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); } }
     }
@@ -370,6 +379,12 @@ export async function createScene(canvas, reduced, onStep) {
     torch.angle = s.walking ? 0.44 : 0.125; torch.intensity = (s.walking ? 104 : 38) * power; halo.angle = s.walking ? 0.85 : 0.42; halo.intensity = (s.walking ? 60 : 5) * power;
     let down = 1; if (s.walking) { down = 1 - 0.78 * Math.min(1, Math.max(0, -walker.p.pitch - 0.3) / 0.7); torch.intensity *= down; halo.intensity *= down; } // mirando al piso, tan cerca, lo quemaba
     if (s.walking) { const [a, c] = local(walker.p.x, walker.p.z), porch = Math.max(smooth(9, 1.4, Math.hypot(a - 0.25, c)), 0.75 * smooth(5, 1.4, Math.hypot(walker.p.x - log.p.x, walker.p.z - log.p.z))), dim = (1 - 0.86 * porch) * (1 - 0.35 * note.close); torch.intensity *= dim; halo.intensity *= dim; } // pegado a la puerta, igual
+    if (s.walking) { // de cerca, un tronco o una pared no se queman: el ojo se acostumbra a lo que tenés adelante
+      const w = walker.p, fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); let d = 9; for (const [x1, z1, x2, z2, k = 0] of walls) { const X = x2 - x1, Z = z2 - z1, l = X * X + Z * Z, q = l ? Math.min(1, Math.max(0, ((w.x + fx * 1.5 - x1) * X + (w.z + fz * 1.5 - z1) * Z) / l)) : 0, ox = x1 + X * q - w.x, oz = z1 + Z * q - w.z, h = Math.hypot(ox, oz); if (h < 7 && (ox * fx + oz * fz) / h > 0.8) d = Math.min(d, Math.max(0.3, h - k)); }
+      s.near = (s.near ?? 9) + (d - (s.near ?? 9)) * (1 - Math.exp(-dt * 6)); const e = 0.16 + 0.84 * smooth(0.4, 8, s.near); torch.intensity *= e; halo.intensity *= e;
+      // El auto que dejaste atrás se pierde en la niebla, luces incluidas
+      const far = Math.hypot(w.x - car.position.x, w.z - car.position.z), k = smooth(46, 16, far); car.visible = k > 0; for (const [m, o] of shine) m.opacity = o * k; beams.intensity = 150 * k;
+    } else { car.visible = true; for (const [m, o] of shine) m.opacity = o; }
     if (act?.kind === 'face') { torch.intensity *= 0.05; halo.intensity *= 0.1; } // de cerca la linterna no la quema
     { const near = s.walking ? Math.min(1, (1 - 0.9 * s.light * Math.min(1, power)) / down) : 1, M = people[me].meshes; for (const n of ['skin', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n].material; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(n === 'rubber' || n === 'shoe' ? (s.walking ? 1 - 0.7 * s.light * Math.min(1, power) : 1) : near); } } // la mano queda detrás del foco
     if (!s.walking && s.view === 'characters' && s.person != null) { // el elegido queda iluminado desde un costado
@@ -406,7 +421,7 @@ export async function createScene(canvas, reduced, onStep) {
     houseDoor: world(0.25, 1.1), note, first, drive,
     // La nota que se puede usar desde acá, y si ya tiene la linterna
     using() { return reading() || (!first.done && Math.hypot(walker.p.x - log.p.x, walker.p.z - log.p.z) < 2.1 ? first : !note.done && this.atDoor() ? note : null); },
-    get reading() { return !!reading(); }, get armed() { return first.done; }, gate: GATE, haunt, scares, spot: trail.spot, figureAt: FIGURE_AT, wind,
+    get reading() { return !!reading(); }, get armed() { return first.done; }, get haunting() { return act.kind; }, gate: GATE, haunt, scares, spot: trail.spot, figureAt: FIGURE_AT, wind,
     atDoor() { const [a, b] = local(walker.p.x, walker.p.z); return Math.abs(a) < 1.1 && b < 1.5 && b > 0; }, setQuality, frame,
     setBrightness(b) { post2.uniforms.bright.value = b; },
     setPlayer(i) { me = i; shadowsDirty = true; },

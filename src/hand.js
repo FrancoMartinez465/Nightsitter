@@ -19,7 +19,7 @@ function sculpt({ fingers, backs, wrist, across, back, arm, step, sleeve = arm }
   root.forEach((u, i) => { palm.push(bone(at(u, 0), fingers[i][0], 0.0135, 0.0112)); if (i) palm.push(bone(at(u + 0.004, -0.004), fingers[i][0].clone().lerp(fingers[i - 1][0], 0.5).addScaledVector(back, -0.003), 0.0125, 0.0098)); });
   palm.push(bone(at(-0.013, -0.006, -0.012), fingers[3][0].clone().addScaledVector(back, -0.004).lerp(wrist, 0.25), 0.0135, 0.0108)); // canto de la mano
   const ball = fingers[4][0], web = fingers[4][1].clone().lerp(fingers[0][0], 0.42).lerp(ball, 0.3); palm.push(bone(ball, web, 0.0125, 0.007)); // base del pulgar y la piel que lo une
-  for (const u of [-0.0095, 0.0095]) palm.push(bone(at(u, 0, -0.006), at(u, 0).addScaledVector(sleeve, 0.055), 0.0178, 0.0192));
+  for (const u of [-0.0095, 0.0095]) palm.push(bone(at(u, 0, -0.006), at(u, 0).addScaledVector(sleeve, 0.055), 0.0178, sleeve === arm ? 0.0192 : 0.0145));
   const cords = root.map((u, i) => bone(at(u * 0.8, 0.0125, -0.01), fingers[i][0].clone().addScaledVector(back, 0.0088), 0.0014, 0.002));
   fingers.forEach((p, i) => {
     const r = R[i], c = []; for (let j = 0; j < 3; j++) c.push(bone(p[j], p[j + 1], r[j], r[j + 1])); chains.push(c);
@@ -77,14 +77,14 @@ function placed(g, m) { const o = g.clone().applyMatrix4(m); if (m.determinant()
 
 /* Mano suelta. curl va de 0 (abierta) a 1 (puño). El origen es la muñeca, los dedos apuntan a -y
    y la palma mira a +z. side 1 pone el pulgar en +x. */
-export function handGeometry(curl, side = 1, size = 1, thumb = curl) {
-  const g = once(`${curl},${thumb}`, () => {
+export function handGeometry(curl, side = 1, size = 1, thumb = curl, long = 1) { // long estira los dedos; las puntas quedan en userData.tips
+  const g = once(`${curl},${thumb},${long}`, () => {
     const q = new THREE.Quaternion(), walk = (p, d, axis, lens, bends) => { const out = [p.clone()], dirs = [d.clone()]; lens.forEach((l, i) => { d.applyQuaternion(q.setFromAxisAngle(axis, bends[i])); dirs.push(d.clone()); out.push(p.addScaledVector(d, l).clone()); }); return [out, dirs]; };
     const fingers = [], backs = [];
-    [[0.0285, 0.04], [0.0098, 0.044], [-0.0092, 0.041], [-0.0268, 0.032]].forEach(([x, l], i) => { const c = curl * (1 + 0.1 * i) + 0.02 * i, axis = V(-1, 0, 0), [p, d] = walk(V(x, -0.088 + [0.001, -0.002, 0.001, 0.007][i], 0), V(x * 0.9, -1, 0).normalize(), axis, [l, l * 0.62, l * 0.46], [c * 1.35, c * 1.55, c * 0.9]); fingers.push(p); backs.push(d.map((e) => e.clone().cross(axis).multiplyScalar(-1).normalize())); });
-    const axis = V(-1, -0.5, 0).normalize(), [p, d] = walk(V(0.019, -0.022, 0.006), V(0.55, -0.76, 0.3).normalize(), axis, [0.036, 0.028, 0.021], [thumb * 0.35, thumb * 0.7 + 0.1, thumb * 0.6 + 0.08]); fingers.push(p); backs.push(d.map((e) => e.clone().cross(axis).multiplyScalar(-1).normalize()));
+    [[0.0285, 0.04], [0.0098, 0.044], [-0.0092, 0.041], [-0.0268, 0.032]].forEach(([x, l], i) => { const c = curl * (1 + 0.1 * i) + 0.02 * i, axis = V(-1, 0, 0), [p, d] = walk(V(x, -0.088 + [0.001, -0.002, 0.001, 0.007][i], 0), V(x * 0.9, -1, 0).normalize(), axis, [l * long, l * 0.62 * long, l * 0.46 * long], [c * 1.35, c * 1.55, c * 0.9]); fingers.push(p); backs.push(d.map((e) => e.clone().cross(axis).multiplyScalar(-1).normalize())); });
+    const axis = V(-1, -0.5, 0).normalize(), [p, d] = walk(V(0.019, -0.022, 0.006), V(0.55, -0.76, 0.3).normalize(), axis, [0.036 * long, 0.028 * long, 0.021 * long], [thumb * 0.35, thumb * 0.7 + 0.1, thumb * 0.6 + 0.08]); fingers.push(p); backs.push(d.map((e) => e.clone().cross(axis).multiplyScalar(-1).normalize()));
     for (const b of backs) for (const v of b) if (v.z > 0 && curl < 0.3) v.negate();
-    return sculpt({ fingers, backs, wrist: V(0, 0, 0), across: V(1, 0, 0), back: V(0, 0, -1), arm: V(0, 1, 0), step: 0.0023 });
+    const made = sculpt({ fingers, backs, wrist: V(0, 0, 0), across: V(1, 0, 0), back: V(0, 0, -1), arm: V(0, 1, 0), step: 0.0023 }); made.userData.tips = fingers.map((f, i) => [f.at(-1).clone(), f.at(-1).clone().sub(f.at(-2)).normalize(), backs[i].at(-1).clone()]); return made;
   });
   return placed(g, new THREE.Matrix4().makeScale(side * size, size, size));
 }

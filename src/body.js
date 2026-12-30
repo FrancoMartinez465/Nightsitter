@@ -7,7 +7,7 @@ import { pbr } from './pbr.js';
 import { handGeometry } from './hand.js';
 import { woman } from './woman.js';
 
-const PI = Math.PI, TAU = PI * 2, { sin, cos, abs, min, max, exp, hypot } = Math;
+const PI = Math.PI, TAU = PI * 2, { sin, cos, abs, min, max, exp, hypot, floor } = Math;
 const smooth = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 const bump = (x, w) => exp(-((x / w) ** 2));
 const hash = (x, y, z) => { const s = sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -20,7 +20,7 @@ const around = (th, k, y, seed) => noise(sin(th) * k + seed, y, cos(th) * k + se
 
 const LOOK = {
   pibe: { tall: 1.8, skin: [0.6, 0.36, 0.245], shoulder: 0.169, girth: 1, waist: 1, hip: 1, arm: 1, head: 1.03 },
-  otro: { tall: 1.8, skin: [0.36, 0.345, 0.32], shoulder: 0.15, girth: 0.74, waist: 0.7, hip: 0.84, arm: 0.7, head: 0.96 },
+  otro: { tall: 1.8, skin: [0.31, 0.298, 0.275], shoulder: 0.15, girth: 0.74, waist: 0.7, hip: 0.84, arm: 0.7, head: 0.96 },
   mina: { tall: 1.68, skin: [0.64, 0.385, 0.265], shoulder: 0.147, girth: 0.88, waist: 0.86, hip: 1.03, arm: 0.84, head: 1.02 },
 };
 const UP = 0.285, FORE = 0.255, THIGH = 0.43, SHIN = 0.41, TILT = 0.15; // largos de los huesos y apertura de los brazos
@@ -147,7 +147,9 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
       loft(skin, [A(0.5, 0.024, 0.021), A(0.56, 0.0225, 0.0175)], { n: 4, seg: 18 });
     } else {
       loft(top, [...start, A(0.05, 0.0525, 0.067), A(0.1, 0.0565, 0.0665), A(0.18, 0.0615, 0.067), A(0.215, 0.0625, 0.068), A(0.219, 0.059, 0.064, 0, 0.5), A(0.19, 0.05, 0.054, 0, 0.2)], { n: 34, seg: 34, warp: (th, l) => 0.0045 * around(th, 1.5, l * 14, 5 + k) + 0.002 * sin(l * 70 + 2 * sin(th)), uv: [3, 6], tint: (th, l, p, c) => c * (1 - 0.35 * bump(l - 0.14, 0.09) * max(0, -sin(th) * k)) });
-      loft(skin, [A(0.12, 0.048 * g, 0.052 * g, 0, 0.35), A(0.2, 0.0445 * g, 0.05 * g, 0, 0.6), A(0.25, 0.0405, 0.044, 0, 0.95), A(UP, 0.0395, 0.0405, -0.003), A(0.34, 0.0415, 0.0425, 0.001), A(0.42, 0.0355, 0.0355), A(0.5, 0.0275, 0.0245), A(0.545, 0.0262, 0.0208)], { n: 34, seg: 26, warp: (th, l) => 0.0018 * around(th, 1, l * 12, 9) });
+      loft(skin, [A(0.12, 0.048 * g, 0.052 * g, 0, 0.35), A(0.2, 0.0445 * g, 0.05 * g, 0, 0.6), A(0.25, 0.0405, 0.044, 0, 0.95), A(UP, 0.0395, 0.0405, -0.003), A(0.34, 0.0415, 0.0425, 0.001), A(0.42, 0.0355, 0.0355), ...(hands ? [A(0.5, 0.0275, 0.0245), A(0.545, 0.0262, 0.0208)] : [A(0.5, 0.0272, 0.0242), A(0.527, 0.0255, 0.0212), A(0.545, 0.022, 0.0165), A(0.56, 0.0165, 0.0115), A(0.572, 0.009, 0.006)])], { n: 34, seg: 26, warp: (th, l) => 0.0018 * around(th, 1, l * 12, 9) });
+      // Muñequera en la izquierda, dos pulseras finas en la derecha
+      for (const [a, b, c] of k > 0 ? [[0.5, 0.534, 0.075]] : [[0.503, 0.513, 0.09], [0.519, 0.531, 0.2]]) loft(rubber, [A(a, 0.026, 0.0215, 0, c * 0.4), A(a + 0.001, 0.0302, 0.0272, 0, c), A((a + b) / 2, 0.0306, 0.0272, 0, c * 1.2), A(b - 0.001, 0.0296, 0.0256, 0, c), A(b, 0.024, 0.019, 0, c * 0.4)], { n: 12, seg: 40, warp: (th) => 0.0004 * sin(th * 44) });
     }
     const hm = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-d[0], -d[1], -d[2]), new THREE.Vector3(-k, 0, 0)).setPosition(...arm(k, UP + FORE)); // palma hacia el cuerpo, pulgar adelante
     const b0 = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(); hm.extractBasis(b0, b1, b2); if (b0.clone().cross(b1).dot(b2) < 0) hm.makeBasis(b0.negate(), b1, b2).setPosition(...arm(k, UP + FORE));
@@ -204,7 +206,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
   }
 
   const V = { vertexColors: true }, skinC = new THREE.Color(...L.skin), mats = {
-    top: other ? pbr('cotton', { color: new THREE.Color(0.4, 0.395, 0.37), side: THREE.DoubleSide, normal: 0.7, ...V }) : girl ? pbr('knit', { color: new THREE.Color(0.52, 0.1, 0.045), ...V }) : pbr('cotton', { color: new THREE.Color(1.02, 0.5, 0.56), ...V }), jean: pbr('denim', { color: girl ? new THREE.Color(0.42, 0.55, 0.85) : new THREE.Color(0.7, 0.92, 1.3), ...V }),
+    top: other ? pbr('cotton', { color: new THREE.Color(0.25, 0.245, 0.225), side: THREE.DoubleSide, normal: 0.7, ...V }) : girl ? pbr('knit', { color: new THREE.Color(0.52, 0.1, 0.045), ...V }) : pbr('cotton', { color: new THREE.Color(1.02, 0.5, 0.56), ...V }), jean: pbr('denim', { color: girl ? new THREE.Color(0.42, 0.55, 0.85) : new THREE.Color(0.7, 0.92, 1.3), ...V }),
     skin: twin({ color: skinC, roughness: 0.62, ...V }), face: twin({ map: other ? null : faceMap(kind), color: skinC, roughness: 0.56, ...V }), hair: pbr('hair', { color: other ? new THREE.Color(0.036, 0.037, 0.04) : girl ? new THREE.Color(0.2, 0.105, 0.052) : new THREE.Color(0.05, 0.045, 0.045), ...V }), shoe: pbr('cotton', { color: girl ? new THREE.Color(0.055, 0.057, 0.065) : new THREE.Color(1.45, 1.4, 1.28), ...V }),
     rubber: twin({ color: 0xffffff, roughness: 0.7, ...V }), trim: twin({ color: girl ? 0xe9e4d4 : 0xf6f3ea, roughness: 0.9 }), print: twin({ map: girl ? null : label(), transparent: !girl, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, ...V }), frame: other ? new THREE.MeshBasicMaterial({ color: 0xb9bdb2, ...V }) : twin({ color: 0x0b0b0d, roughness: 0.32 }), metal: twin({ color: 0x191b1d, roughness: 0.4, ...V }),
   };
@@ -235,6 +237,11 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
       J.lamp.rotation.x = mix(run * 0.75, 1.42, light);
       const lean = mix(0.03, 0.2, run) * gait + tired * idle * 0.16 + down * 0.42; J.hips.position.y = -low + run * gait * 0.035 * max(0, sin(phase * 2 + 0.8)); J.hips.position.x = 0.012 * cos(phase) * gait + 0.006 * sin(t * 0.6) * idle;
       J.hips.rotation.set(lean * 0.25, 0.1 * sin(phase) * gait, 0.03 * cos(phase) * gait); J.spine.rotation.set(lean * 0.4 + breath * 0.2, -0.08 * sin(phase) * gait, 0); J.chest.rotation.set(lean * 0.35 - breath * 0.5, -0.12 * sin(phase) * gait * mix(1, 1.5, run) + turn * 0.25, 0); J.neck.rotation.set(-lean * 0.35 + breath * 0.2, turn * 0.3, 0); J.head.rotation.set(-lean * 0.4 + nod, turn * 0.45, 0.012 * sin(t * 0.5) * idle);
+      if (other) { // Parada rota: brazos separados y colgando, un hombro caído, la cabeza floja, y tirones secos cada tanto
+        const n = t * 2.3, i = floor(n), f = n - i, on = hash(i, 5, 2) > 0.62 ? 1 : 0, snap = on * (f < 0.12 ? f / 0.12 : Math.exp(-(f - 0.12) * 5)) * (1 + 0.35 * sin(t * 70)), dir = hash(i, 1, 9) - 0.5;
+        for (const [s, k] of [['L', 1], ['R', -1]]) { J['up' + s].rotation.z += k * (0.3 + (k < 0 ? 0.08 : 0)) * idle; J['up' + s].rotation.x -= 0.06 * idle; J['fo' + s].rotation.x -= (0.22 + (k < 0 ? 0.2 : 0)) * idle + snap * 0.35 * (k < 0 ? 1 : 0.3); J['fo' + s].rotation.z -= k * 0.12 * idle; J['ha' + s].rotation.x = (0.35 + 0.12 * sin(t * 1.3 + k)) * idle - snap * 0.5; }
+        J.chest.rotation.z += -0.07 * idle; J.neck.rotation.z = 0.1 * idle + dir * snap * 0.5; J.neck.rotation.x += 0.16 * idle; J.head.rotation.z += 0.2 * idle + dir * snap * 0.9; J.head.rotation.y += dir * snap * 0.7; J.head.rotation.x -= 0.1 * idle - snap * 0.12;
+      }
       const c = 1 + breath * 0.35; J.chest.scale.set(1, 1, 1); if (meshes.top) J.spine.scale.set(1, 1, c); J.chest.scale.z = 1; return now;
     },
     // Sentado al volante: piernas hacia los pedales

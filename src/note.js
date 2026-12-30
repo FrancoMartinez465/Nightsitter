@@ -3,28 +3,20 @@
 // Pasos en el árbol: 0 clavada, 1 leyendo, 2 guardada, 3 agarrando la linterna.
 import * as THREE from 'three';
 import { canvas, tex } from './textures.js';
+import { drawing } from './drawing.js';
 
-const W = 0.21, H = 0.292, PX = 1024, PY = Math.round((PX * H) / W), HAND = 'Mansalva, "Segoe Print", cursive';
+const W = 0.21, FULLH = 0.292, PX = 1024, FULL = Math.round((PX * FULLH) / W), HAND = 'Mansalva, "Segoe Print", cursive';
 const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 const LETTER = (name) => [
-  [name ? `Hola, ${name}:` : 'Hola:', 74, 40],
-  ['Perdón, tuvimos que salir antes', 57], ['y no te pudimos esperar.', 57, 34],
-  ['Emily y Noah ya cenaron y están', 57], ['durmiendo. No los despiertes.', 57, 34],
-  ['El teléfono está en la cocina.', 57], ['Volvemos tarde.', 57, 46],
-  ['Apenas entres, cerrá con llave.', 57], ['Si escuchás que uno de los chicos', 57], ['te llama desde afuera, NO ABRAS.', 57], ['Los dos están adentro.', 57, 52],
-  ['La llave está atrás de esta hoja.', 57],
+  [`${name || 'Hola'}:`, 88, 46],
+  ['Perdón, se nos hizo re tarde', 66, 8], ['y tuvimos que salir.', 66, 52],
+  ['Atrás de esta hoja te dejamos', 66, 8], ['la llave.', 66, 52],
+  ['En el comedor tenés una lista', 66, 8], ['de quehaceres para mientras', 66, 8], ['no estamos.', 66, 58],
+  ['¡Gracias por tu ayuda!', 72],
 ];
+const TREE = (name) => [[`${name || 'Hola'}:`, 104, 66], ['Acá te dejamos una linterna.', 82, 44], ['Con la F la prendés.', 82]];
 
-const TREE = (name) => [
-  [name ? `${name}:` : 'Hola:', 74, 40],
-  ['Se cayó un árbol y el auto no', 57], ['va a pasar. Seguí a pie.', 57, 40],
-  ['Acá abajo te dejamos la linterna.', 57], ['Con la F la prendés y la apagás.', 57, 40],
-  ['No te salgas del camino.', 57, 40],
-  ['Si se apaga sola, quedate donde', 57], ['estás y esperá. Siempre vuelve.', 57, 40],
-  ['Te esperamos en la casa.', 57],
-];
-
-function paper(back) {
+function paper(back, PY = FULL) {
   let s = back ? 91 : 17; const r = (a = 0, b = 1) => { s = (s * 16807) % 2147483647; return a + (b - a) * (s / 2147483647); };
   const [c, g] = canvas(PX, PY); g.fillStyle = '#d9cfb4'; g.fillRect(0, 0, PX, PY);
   for (let i = 0; i < 5200; i++) { g.fillStyle = r() < 0.5 ? `rgba(120,96,58,${r(0.02, 0.09)})` : `rgba(255,250,232,${r(0.02, 0.1)})`; g.fillRect(r(0, PX), r(0, PY), r(1, 9), r(1, 3)); }
@@ -36,8 +28,8 @@ function paper(back) {
   return [c, g, r];
 }
 
-function front(lines, mark) {
-  const [c, g, r] = paper(false); g.strokeStyle = 'rgba(70,104,140,.24)'; g.lineWidth = 2; for (let y = 200; y < PY - 40; y += 84) { g.beginPath(); g.moveTo(0, y + r(-1, 1)); g.lineTo(PX, y + r(-1, 1)); g.stroke(); }
+function front(lines, mark, PY = FULL) {
+  const [c, g, r] = paper(false, PY); g.strokeStyle = 'rgba(70,104,140,.24)'; g.lineWidth = 2; for (let y = 200; y < PY - 40; y += 84) { g.beginPath(); g.moveTo(0, y + r(-1, 1)); g.lineTo(PX, y + r(-1, 1)); g.stroke(); }
   g.fillStyle = '#17213f'; g.textBaseline = 'alphabetic'; let y = 184;
   for (const [text, size, gap = 0] of lines) {
     g.font = `${size}px ${HAND}`; const fit = Math.min(1, 868 / g.measureText(text).width); g.save(); g.translate(82 + r(-5, 6), y); g.rotate(r(-0.008, 0.004)); g.scale(fit, 1);
@@ -48,19 +40,8 @@ function front(lines, mark) {
   return tex(c);
 }
 
-// Atrás dibujó uno de los chicos: la casa, la familia y alguien más, tapado por la llave
-function back() {
-  const [c, g, r] = paper(true); g.lineCap = g.lineJoin = 'round';
-  const wax = (col, w, pts, times = 3) => { for (let n = 0; n < times; n++) { g.strokeStyle = col; g.globalAlpha = 0.5; g.lineWidth = w * r(0.6, 1); g.beginPath(); pts.forEach(([x, y]) => g.lineTo(x + r(-4, 4), y + r(-4, 4))); g.stroke(); } g.globalAlpha = 1; };
-  const ring = (x, y, q) => Array.from({ length: 19 }, (_, i) => [x + Math.cos(i / 3) * q, y + Math.sin(i / 3) * q]);
-  wax('#8a4a22', 9, [[110, 560], [110, 300], [300, 150], [490, 300], [490, 560], [110, 560]]); wax('#a3281e', 11, [[80, 318], [300, 140], [520, 318]], 4); wax('#8a4a22', 8, [[260, 560], [260, 430], [345, 430], [345, 560]]); wax('#d49a1c', 12, [[150, 370], [215, 370], [215, 430], [150, 430], [150, 370], [215, 430]], 4);
-  for (let i = 0; i < 46; i++) { const x = 40 + i * 20.5; wax('#3c6b2c', 6, [[x, 1190 + r(-10, 10)], [x + r(-8, 12), 1140 + r(-22, 10)]], 2); }
-  const kid = (x, foot, size, col, hair) => { const top = foot - size, q = size * 0.13; wax('#2a221c', 7, ring(x, top + q, q)); wax(col, 9, [[x, top + q * 2], [x, foot - size * 0.36]], 4); wax(col, 7, [[x - size * 0.19, top + size * 0.5], [x, top + size * 0.36], [x + size * 0.19, top + size * 0.5]]); wax('#2b4a86', 8, [[x - size * 0.12, foot], [x, foot - size * 0.36], [x + size * 0.12, foot]]); for (const k of [-1, 1]) { g.fillStyle = '#2a221c'; g.beginPath(); g.arc(x + k * q * 0.38, top + q * 0.9, 5, 0, 7); g.fill(); } wax('#a3281e', 4, [[x - q * 0.45, top + q * 1.35], [x, top + q * 1.62], [x + q * 0.45, top + q * 1.35]], 2); wax(hair, 7, [[x - q, top + q * 0.6], [x - q * 0.5, top - 4], [x, top + 10], [x + q * 0.5, top - 6], [x + q, top + q * 0.6]]); };
-  kid(130, 1160, 330, '#2f6d4f', '#5b3a1c'); kid(290, 1165, 305, '#a3281e', '#b98a2a'); kid(720, 1160, 225, '#b0467c', '#b98a2a'); kid(860, 1165, 190, '#2f6fa8', '#5b3a1c');
-  // La quinta: más alta que todos, con el pelo hasta el piso
-  { const x = 510, top = 655, foot = 1165; wax('#17130f', 9, ring(x, top + 48, 46), 4); for (let i = 0; i < 26; i++) { const k = r(-1, 1); wax('#17130f', 6, [[x + k * 30, top + r(-6, 14)], [x + k * 66, top + 130], [x + k * 74 + r(-12, 12), top + r(250, 370)]], 2); } wax('#6d675c', 9, [[x - 26, top + 110], [x - 88, foot - 90], [x + 88, foot - 90], [x + 26, top + 110]], 4); for (const k of [-1, 1]) { wax('#17130f', 7, [[x + k * 34, top + 140], [x + k * 128, top + 330], [x + k * 140, top + 372]]); wax('#17130f', 7, [[x + k * 30, foot - 90], [x + k * 32, foot]]); g.fillStyle = '#e8e2cc'; g.beginPath(); g.arc(x + k * 17, top + 46, 13, 0, 7); g.fill(); g.fillStyle = '#0c0a08'; g.beginPath(); g.arc(x + k * 17, top + 46, 4, 0, 7); g.fill(); } g.fillStyle = '#0c0a08'; g.beginPath(); g.ellipse(x, top + 80, 13, 20, 0, 0, 7); g.fill(); }
-  return tex(c);
-}
+// Atrás está el dibujo de una de los chicos
+function back() { const [c, g, r] = paper(true); g.translate(PX, 0); g.scale(-1, 1); drawing(g, r, PX, FULL, canvas); return tex(c); } // la hoja se ve de atrás: va espejado para que se lea al derecho
 
 function brass() { // reflejo de metal viejo dibujado en una esfera
   const [c, g] = canvas(256, 256), q = g.createLinearGradient(0, 0, 60, 256); for (const [k, v] of [[0, '#5d4a26'], [0.2, '#f6e2a6'], [0.34, '#a8843e'], [0.52, '#3a2b14'], [0.7, '#86662c'], [0.8, '#c9a45a'], [1, '#1c1409']]) q.addColorStop(k, v); g.fillStyle = q; g.fillRect(0, 0, 256, 256); return tex(c);
@@ -75,7 +56,8 @@ function tapeMap() { const [c, g] = canvas(256, 64); g.fillStyle = 'rgba(214,190
 
 /* mount(p, q): dónde está pegada, en el mundo. Con door es la nota de la puerta; con lamp, la del árbol. */
 export function createNote({ scene, house, door, lock, lamp, mount, renderer }) {
-  const tree = !door, WAIT = tree ? [0, 1.3, 0.7, 99] : [0, 1.3, 1.1, 0.9, 99], WHAT = tree ? ['', 'grab', 'keep', 'lamp'] : ['', 'grab', 'flip', 'key', 'open'];
+  const tree = !door, H = tree ? 0.138 : FULLH, PY = Math.round((PX * H) / W), // la del árbol es media hoja
+    WAIT = tree ? [0, 1.3, 0.7, 99] : [0, 1.3, 1.1, 0.9, 99], WHAT = tree ? ['', 'grab', 'keep', 'lamp'] : ['', 'grab', 'flip', 'key', 'open'];
   const root = new THREE.Group(), geo = new THREE.PlaneGeometry(W, H, 14, 18), n = geo.attributes.position.count, flat = geo.attributes.position.array.slice(), light = new Float32Array(n * 3).fill(1); geo.setAttribute('color', new THREE.BufferAttribute(light, 3));
   const mats = [null, null].map((_, i) => new THREE.MeshBasicMaterial({ vertexColors: true, side: i ? THREE.BackSide : THREE.FrontSide })), sides = mats.map((m) => new THREE.Mesh(geo, m)); root.add(...sides); scene.add(root); root.visible = false; sides.forEach((m) => { m.frustumCulled = false; });
   const strip = tapeMap(), tapeMat = new THREE.MeshBasicMaterial({ map: strip, transparent: true, depthWrite: false, side: THREE.DoubleSide }), tape = (w, h, x, y, z, a, to) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(w, h), tapeMat); t.position.set(x, y, z); t.rotation.z = a; to.add(t); return t; };
@@ -90,7 +72,7 @@ export function createNote({ scene, house, door, lock, lamp, mount, renderer }) 
   return {
     st, root, key,
     // Se escribe de nuevo en cada partida, con el nombre que eligió el jugador
-    start(name) { for (const [i, t] of [tree ? front(TREE(name), 'Siempre vuelve') : front(LETTER(name), 'NO ABRAS'), mats[1].map || (tree ? tex(paper(true)[0]) : back())].entries()) { if (mats[i].map !== t) mats[i].map?.dispose(); mats[i].map = t; mats[i].needsUpdate = true; t.anisotropy = 8; renderer.initTexture(t); } Object.assign(st, { step: 0, t: 0, take: 0, flip: 0, grab: 0, away: 0, put: 0, open: 0, on: true }); root.visible = held.visible = true; over.visible = key.visible = !tree; if (door) door.rotation.y = 0; if (lamp) lamp.visible = true; },
+    start(name) { for (const [i, t] of [tree ? front(TREE(name), 'F la', PY) : front(LETTER(name), ''), mats[1].map || (tree ? tex(paper(true, PY)[0]) : back())].entries()) { if (mats[i].map !== t) mats[i].map?.dispose(); mats[i].map = t; mats[i].needsUpdate = true; t.anisotropy = 8; renderer.initTexture(t); } Object.assign(st, { step: 0, t: 0, take: 0, flip: 0, grab: 0, away: 0, put: 0, open: 0, on: true }); root.visible = held.visible = true; over.visible = key.visible = !tree; if (door) door.rotation.y = 0; if (lamp) lamp.visible = true; },
     stop() { st.on = false; root.visible = key.visible = false; if (door) door.rotation.y = 0; if (lamp) lamp.visible = false; },
     // Tecla E. Devuelve qué pasó, para el sonido y lo que dice el personaje.
     next() {
