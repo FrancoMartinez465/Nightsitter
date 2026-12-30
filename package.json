@@ -12,6 +12,7 @@
     "node": ">=20.19"
   },
   "dependencies": {
+    "@fontsource/mansalva": "^6.0.2",
     "@fontsource/national-park": "^6.0.1",
     "three": "^0.186.1"
   },

@@ -27,11 +27,30 @@ const hand = (x, y, flip, skin, line) => `<g transform="translate(${x} ${y}) sca
   <path d="M-10 145C-12 122 -13 104 -12 88M6 149C5 124 4 106 4 90M21 143C20 122 19 106 18 92M30 66C26 52 22 44 16 38" fill="none" stroke="${line}" stroke-width="4" stroke-linecap="round" opacity=".75"/>
   <path d="M-27 -14C-31 18 -37 42 -36 66" fill="none" stroke="${RIM}" stroke-width="4" opacity=".6"/></g>`;
 
-const shoe = (flip, upper, sole, lace) => `<g transform="translate(300 0) scale(${flip} 1)">
-  <path d="M-128 2128C-134 2158 -150 2180 -164 2204C-172 2224 -166 2242 -140 2246C-104 2250 -66 2248 -48 2240C-38 2230 -40 2206 -42 2186L-40 2128Z" fill="${upper}"/>
-  <path d="M-166 2214C-130 2228 -80 2228 -41 2214C-38 2232 -40 2244 -52 2248C-84 2256 -122 2256 -146 2252C-168 2248 -172 2232 -166 2214Z" fill="${sole}"/>
-  ${lace ? strokes(['M-118 2160L-64 2156', 'M-126 2174L-66 2170', 'M-134 2188L-68 2185'], lace, 6, 0.9) : ''}
-  <path d="M-84 2128C-80 2160 -84 2190 -92 2216L-41 2214L-40 2128Z" fill="#0b0710" opacity=".3" filter="url(#b8)"/></g>`;
+// Zapatilla vista de frente, con la punta apenas abierta hacia afuera. "high" es la versión de caña alta.
+const shoe = (id, flip, { upper, dark, panel, cap, sole, line, lace, high }) => {
+  const top = high ? 2030 : 2112;
+  const body = high
+    ? 'M-124 2030C-126 2070 -134 2100 -144 2132C-156 2160 -170 2182 -174 2206C-176 2228 -160 2240 -112 2240C-62 2240 -44 2230 -42 2206C-42 2180 -48 2156 -48 2132C-48 2100 -46 2070 -46 2030Z'
+    : 'M-140 2112C-144 2136 -156 2162 -168 2186C-176 2208 -174 2238 -112 2240C-56 2240 -40 2226 -40 2202C-40 2174 -46 2140 -46 2112Z';
+  const rows = high ? [2052, 2072, 2092, 2112, 2132, 2150] : [2126, 2141, 2156, 2170];
+  const half = (y) => 15 + (y - top) * (high ? 0.07 : 0.16), mid = (y) => -93 - (y - top) * 0.09;
+  return `<g transform="translate(300 0) scale(${flip} 1)"><clipPath id="s-${id}"><path d="${body}"/></clipPath>
+  <path d="M-180 2204C-184 2236 -178 2256 -150 2262C-120 2268 -84 2267 -58 2260C-36 2254 -32 2230 -37 2200C-60 2222 -150 2226 -180 2204Z" fill="${sole}"/>
+  <path d="M-181 2222C-150 2244 -64 2244 -35 2216" fill="none" stroke="${line}" stroke-width="4"/>
+  <path d="M-178 2250C-150 2266 -66 2266 -38 2246L-42 2256C-70 2272 -146 2272 -172 2259Z" fill="#0b0a0c" opacity=".55"/>
+  <g clip-path="url(#s-${id})"><path d="${body}" fill="${upper}"/>
+    <path d="M-180 ${top}H-122C-126 ${top + 40} -138 2168 -150 2188L-184 2212ZM-30 ${top}H-66C-62 ${top + 40} -56 2166 -50 2186L-30 2210Z" fill="${panel}"/>
+    <path d="M-124 ${top}C-128 ${top + 40} -138 2166 -150 2188M-64 ${top}C-62 ${top + 40} -56 2164 -50 2186" fill="none" stroke="${dark}" stroke-width="3" stroke-dasharray="6 4"/>
+    <path d="M-112 ${top - 10}H-74L-70 2172C-84 2184 -112 2184 -124 2172Z" fill="${dark}"/>
+    <path d="M-178 2222C-170 2186 -142 2174 -106 2174C-70 2174 -44 2184 -36 2216C-60 2246 -150 2248 -178 2222Z" fill="${cap}"/>
+    <path d="M-172 2208C-160 2182 -138 2175 -106 2175C-74 2175 -52 2183 -42 2204" fill="none" stroke="${dark}" stroke-width="3.5"/>
+    ${high ? '' : [[-126, 2198], [-114, 2194], [-101, 2193], [-88, 2195], [-120, 2208], [-107, 2206], [-94, 2207]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${dark}"/>`).join('')}
+    <path d="M-150 2200C-138 2188 -122 2184 -104 2184" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".4" filter="url(#b4)"/>
+    <path d="M-78 ${top}C-66 2150 -58 2190 -66 2246H-24V${top}Z" fill="#0b0710" opacity=".34" filter="url(#b8)"/><path d="M-150 ${top - 4}H-36V${top + 12}H-150Z" fill="#0b0710" opacity=".5" filter="url(#b4)"/></g>
+  ${rows.map((y, n) => { const h = half(y), m = mid(y), next = rows[n + 1]; return `<path d="M${m - h} ${y}Q${m} ${y + 7} ${m + h} ${y}" fill="none" stroke="#0b0710" stroke-width="8" stroke-linecap="round" opacity=".35" transform="translate(0 3)"/><path d="M${m - h} ${y}Q${m} ${y + 7} ${m + h} ${y}${next ? `M${m - h} ${y}L${mid(next) + half(next)} ${next}` : ''}" fill="none" stroke="${lace}" stroke-width="6.5" stroke-linecap="round"/><circle cx="${m - h - 2}" cy="${y}" r="3" fill="${dark}"/><circle cx="${m + h + 2}" cy="${y}" r="3" fill="${dark}"/>`; }).join('')}
+  <path d="M-169 2186C-177 2208 -181 2226 -178 2248" fill="none" stroke="${RIM}" stroke-width="4" opacity=".7" filter="url(#b4)"/></g>`;
+};
 
 const pibe = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="2300" viewBox="-100 0 800 2300"><defs>${defs}
 ${lin('sk', [[0, '#e3b999'], [0.55, '#cf9f80'], [1, '#8d6350']])}
@@ -41,11 +60,11 @@ ${lin('armL', [[0, '#d6a888'], [1, '#a97a60']])}${lin('armR', [[0, '#a5775e'], [
 ${lin('jean', [[0, '#48586b'], [0.5, '#334051'], [1, '#1a222d']])}
 <linearGradient id="hr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2f38"/><stop offset=".5" stop-color="#14161b"/><stop offset="1" stop-color="#08090b"/></linearGradient>
 <clipPath id="FC"><path d="M214 232C212 160 250 128 302 128S390 160 388 232C387 292 378 334 358 364C340 391 322 402 303 402S262 391 245 364C225 334 216 292 214 232Z"/></clipPath></defs>
-${shoe(1, '#d9d6cc', '#f1eee2', '#8d8a80')}${shoe(-1, '#a7a49b', '#c9c6ba', '#6f6c64')}
+${shoe('pl', 1, { upper: '#e4e0d5', dark: '#6d6a63', panel: '#cf8f98', cap: '#efece2', sole: '#f4f1e6', line: '#cf8f98', lace: '#fffdf4' })}${shoe('pr', -1, { upper: '#aaa79e', dark: '#4b4945', panel: '#925f68', cap: '#b6b3a9', sole: '#c2bfb3', line: '#925f68', lace: '#cbc8bd' })}
 ${cloth({ id: 'jean', fill: 'url(#jean)', weave: 0.5,
-    d: 'M136 1010C122 1080 118 1150 122 1220C130 1380 142 1520 152 1680C156 1860 164 2000 162 2142C190 2158 236 2158 266 2146C274 2000 282 1840 282 1690C288 1560 296 1420 301 1290C306 1420 314 1560 320 1690C320 1840 328 2000 336 2146C366 2158 412 2158 440 2142C438 2000 446 1860 450 1680C460 1520 472 1380 480 1220C484 1150 480 1080 466 1010Z',
+    d: 'M136 1010C122 1080 118 1150 122 1220C130 1380 142 1520 152 1680C156 1860 164 2000 162 2114C190 2130 236 2130 266 2118C274 2000 282 1840 282 1690C288 1560 296 1420 301 1290C306 1420 314 1560 320 1690C320 1840 328 2000 336 2118C366 2130 412 2130 440 2114C438 2000 446 1860 450 1680C460 1520 472 1380 480 1220C484 1150 480 1080 466 1010Z',
     shade: 'M380 1000C410 1300 400 1700 404 2170H520V1000ZM236 1280C262 1500 246 1900 252 2170H292L304 1290Z',
-    dark: ['M302 1180C300 1220 300 1260 301 1300', 'M196 1200C236 1230 270 1240 298 1236', 'M410 1196C370 1230 336 1242 306 1240', 'M158 1650C196 1676 240 1672 276 1650', 'M156 1712C196 1730 240 1722 278 1706', 'M326 1660C366 1684 410 1676 446 1656', 'M166 2070C200 2092 236 2086 268 2070', 'M168 2112C200 2126 240 2124 266 2112', 'M336 2074C370 2094 410 2088 440 2072', 'M338 2116C372 2128 410 2126 438 2114'],
+    dark: ['M302 1180C300 1220 300 1260 301 1300', 'M196 1200C236 1230 270 1240 298 1236', 'M410 1196C370 1230 336 1242 306 1240', 'M158 1650C196 1676 240 1672 276 1650', 'M156 1712C196 1730 240 1722 278 1706', 'M326 1660C366 1684 410 1676 446 1656', 'M166 2070C200 2092 236 2086 268 2070', 'M336 2074C370 2094 410 2088 440 2072', 'M168 2036C200 2050 236 2046 268 2034'],
     light: ['M170 1240C184 1400 192 1540 200 1640', 'M206 1740C210 1860 212 1960 212 2050', 'M352 1260C362 1420 366 1540 370 1640'],
     extra: strokes(['M144 1092C160 1140 178 1150 204 1156', 'M456 1092C442 1140 424 1150 398 1156', 'M302 1040V1190C300 1214 292 1226 284 1232'], '#10161e', 5, 0.8) })}
 <path d="M38 716C36 780 38 838 44 890C52 960 62 1030 68 1096H124C130 1030 136 950 132 880C132 830 134 780 134 730Z" fill="url(#armL)"/><path d="M100 740C112 860 108 980 104 1096H130L140 740Z" fill="#4b2c22" opacity=".4" filter="url(#b8)"/>
@@ -113,9 +132,8 @@ ${lin('hd', [[0, '#2a1b13'], [0.35, '#4b301c'], [1, '#8a6038']], down)}
 <pattern id="knit" width="800" height="13" patternUnits="userSpaceOnUse"><path d="M0 10C260 14 540 14 800 10" stroke="#2c0f09" stroke-width="4" fill="none" opacity=".55"/><path d="M0 4C260 8 540 8 800 4" stroke="#e08a68" stroke-width="2" fill="none" opacity=".22"/></pattern>
 <clipPath id="FC"><path d="M218 236C216 166 252 134 302 134S388 166 386 236C386 290 376 326 354 354C336 376 320 387 302 387S268 376 250 354C228 326 218 290 218 236Z"/></clipPath></defs>
 <path d="M208 240C196 160 236 96 304 96S410 160 398 240C398 330 416 440 420 560H184C188 440 208 330 208 240Z" fill="#1d120c"/>
-<!-- borcegos -->
-<g transform="translate(0 0)">${shoe(1, '#4a3022', '#1b1310', '#b08a5a')}${shoe(-1, '#2e1d15', '#120c0a', '#7a6040')}
-<path d="M168 2040C166 2080 168 2110 170 2140H262C264 2110 264 2070 266 2040Z" fill="#4a3022"/><path d="M432 2040C434 2080 432 2110 430 2140H338C336 2110 336 2070 334 2040Z" fill="#2e1d15"/></g>
+<!-- zapatillas de caña alta -->
+${shoe('ml', 1, { upper: '#2b2c31', dark: '#0e0e11', panel: '#34363c', cap: '#e8e3d4', sole: '#efeadb', line: '#a8412c', lace: '#f3eee0', high: true })}${shoe('mr', -1, { upper: '#1d1e22', dark: '#08080a', panel: '#24262b', cap: '#b3aea0', sole: '#bab5a7', line: '#7a2f20', lace: '#bfbaac', high: true })}
 ${cloth({ id: 'jean', fill: 'url(#jean)', weave: 0.45,
     d: 'M160 960C140 1040 128 1110 130 1180C136 1340 156 1500 168 1660C166 1800 174 1940 172 2066C200 2078 236 2078 262 2068C270 1940 280 1800 280 1670C288 1540 296 1400 301 1270C306 1400 314 1540 322 1670C322 1800 330 1940 338 2068C364 2078 402 2078 428 2066C426 1940 434 1800 432 1660C444 1500 464 1340 470 1180C472 1110 460 1040 440 960Z',
     shade: 'M376 950C404 1300 392 1700 396 2100H520V950ZM238 1260C264 1500 246 1850 250 2100H290L304 1270Z',
@@ -152,6 +170,6 @@ ${strokes(['M334 101C376 112 401 156 403 214C408 300 422 400 437 530', 'M203 214
 </svg>`;
 
 export const CHARACTERS = [
-  { id: 'mina', label: 'Niñera', bio: 'Niñera, 20 años. Vino de Argentina a cuidar dos chicos por una noche.', svg: mina },
-  { id: 'pibe', label: 'Niñero', bio: 'Niñero, 20 años. Vino de Argentina a cuidar dos chicos por una noche.', svg: pibe },
+  { id: 'mina', label: 'Niñera', name: 'Pili', bio: 'Pili, 20 años. Vino de Argentina a cuidar dos chicos por una noche.', svg: mina },
+  { id: 'pibe', label: 'Niñero', name: 'Franco', bio: 'Franco, 20 años. Vino de Argentina a cuidar dos chicos por una noche.', svg: pibe },
 ];

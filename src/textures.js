@@ -178,3 +178,41 @@ export function fromSVG(svg, w, h) {
     i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   });
 }
+
+// Cortina con pliegues
+export const curtain = () => lines('#d8cdb8', 32, (g, x, w) => { const q = g.createLinearGradient(x, 0, x + w, 0); q.addColorStop(0, 'rgba(60,40,20,.55)'); q.addColorStop(0.5, 'rgba(255,250,235,.5)'); q.addColorStop(1, 'rgba(60,40,20,.45)'); g.fillStyle = q; g.fillRect(x, 0, w, 256); });
+
+// Árbol de otoño: ramas peladas y, si hay follaje, manchones de hojas
+export function autumn(leaves) {
+  const [c, g] = canvas(512, 512); g.lineCap = 'round'; const tips = [];
+  const branch = (x, y, a, len, w) => {
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len; g.strokeStyle = `hsl(28 ${rnd(8, 16) | 0}% ${rnd(15, 26) | 0}%)`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+    if (w < 1.6) return tips.push([x2, y2]); if (w < 6) tips.push([x2, y2]);
+    const n = w > 9 ? 3 : 2; for (let i = 0; i < n; i++) branch(x2, y2, a + (i - (n - 1) / 2) * rnd(0.5, 0.85) + rnd(-0.16, 0.16), len * rnd(0.68, 0.86), w * 0.62);
+  };
+  branch(256, 512, -Math.PI / 2 + 0.04, 125, 17);
+  if (leaves) for (const [x, y] of tips) for (let i = 0; i < 9; i++) { g.fillStyle = `hsl(${rnd(14, 40) | 0} ${rnd(45, 72) | 0}% ${rnd(20, 42) | 0}%)`; g.beginPath(); g.ellipse(x + rnd(-24, 24), y + rnd(-20, 22), rnd(2, 6), rnd(2, 5), rnd(0, 3), 0, 7); g.fill(); }
+  return tex(c);
+}
+
+// Asfalto gastado
+export function asphalt() {
+  const [c, g] = canvas(256, 256); g.fillStyle = '#55555a'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5000; i++) { const v = rnd(40, 140) | 0; g.fillStyle = `rgba(${v},${v},${v + 4},${rnd(0.1, 0.4)})`; g.fillRect(rnd(0, 256), rnd(0, 256), rnd(1, 3), rnd(1, 3)); }
+  g.strokeStyle = 'rgba(20,20,22,.55)'; for (let i = 0; i < 5; i++) { g.lineWidth = rnd(1, 3); g.beginPath(); let x = rnd(0, 256), y = rnd(0, 256); g.moveTo(x, y); for (let k = 0; k < 7; k++) g.lineTo((x += rnd(-22, 22)), (y += rnd(4, 26))); g.stroke(); }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+// Cartel de ruta con texto
+export function roadSign(rows, w, h, back, ink) {
+  const [c, g] = canvas(w, h); g.fillStyle = ink; g.fillRect(0, 0, w, h); g.fillStyle = back; g.beginPath(); g.roundRect(10, 10, w - 20, h - 20, 18); g.fill();
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  rows.forEach(([t, size], i) => { g.font = `800 ${size}px "National Park", Overpass, sans-serif`; g.fillText(t, w / 2, (h * (i + 0.5 + (rows.length > 1 ? 0.12 * (0.5 - i / (rows.length - 1)) : 0))) / rows.length, w - 60); });
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(40,25,12,${rnd(0.05, 0.3)})`; g.fillRect(rnd(0, w), rnd(0, h), rnd(1, 14), rnd(1, 5)); }
+  return tex(c);
+}
+export { canvas, tex };
+// Mancha oscura para apoyar las cosas en el piso
+export function blob() {
+  const [c, g] = canvas(128, 128), q = g.createRadialGradient(64, 64, 2, 64, 64, 63); for (const [t, a] of [[0, 0.85], [0.22, 0.72], [0.5, 0.3], [0.78, 0.07], [1, 0]]) q.addColorStop(t, `rgba(4,5,6,${a})`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); return tex(c);
+}

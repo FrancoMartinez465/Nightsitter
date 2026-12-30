@@ -1,12 +1,11 @@
 // Caminar en primera persona: teclas, mirada, choques y pasos.
-const SPEED = { walk: 1.9, run: 4.1, crouch: 0.95 }, EYES = { up: 1.62, down: 0.92 }, RADIUS = 0.3;
+const SPEED = { walk: 1.9, run: 4.1, crouch: 0.95 }, EYES = { up: 1.62, down: 0.92 }, RADIUS = 0.3, STEP = { walk: 0.78, run: 1.22, crouch: 0.6 };
 const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd', ShiftLeft: 'run', ShiftRight: 'run' };
 
 // world: { ground(x, z), walls: [[x1, z1, x2, z2, grosor]], inside(p) }
 export function createWalker(world, onStep) {
-  const p = { x: 0.5, y: 0, z: 5.5, yaw: 0, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, running: false, moving: false, bob: 0 };
+  const p = { x: 0.5, y: 0, z: 5.5, yaw: 0, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, running: false, moving: false, bob: 0, phase: 0, energy: 1, tired: 0, spent: false, pace: 0, side: 0 };
   const held = new Set();
-  let stride = 0;
 
   function push() { // saca al jugador de adentro de las paredes
     for (let n = 0; n < 3; n++) for (const [x1, z1, x2, z2, thick = 0] of world.walls) {
@@ -18,8 +17,8 @@ export function createWalker(world, onStep) {
   }
 
   return {
-    p,
-    reset() { Object.assign(p, { x: 0.5, z: 5.5, yaw: 0, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, bob: 0 }); p.y = world.ground(p.x, p.z); held.clear(); },
+    p, ground: world.ground,
+    reset(x, z, yaw = 0) { Object.assign(p, { x, z, yaw, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, bob: 0, phase: 0, energy: 1, tired: 0, spent: false, pace: 0, side: 0 }); p.y = world.ground(x, z); held.clear(); },
     release() { held.clear(); },
     key(e, isDown) {
       if (e.code === 'KeyC') { if (isDown && !e.repeat) p.crouched = !p.crouched; return true; }
@@ -32,14 +31,19 @@ export function createWalker(world, onStep) {
     update(dt, still) {
       let f = held.has('w') - held.has('s'), r = held.has('d') - held.has('a');
       const l = Math.hypot(f, r) || 1; f /= l; r /= l;
-      p.running = held.has('run') && f > 0 && !p.crouched;
-      const v = p.crouched ? SPEED.crouch : p.running ? SPEED.run : SPEED.walk, s = Math.sin(p.yaw), c = Math.cos(p.yaw), k = 1 - Math.exp(-dt * 9);
+      p.running = held.has('run') && f > 0 && !p.crouched && !p.spent;
+      const v = p.crouched ? SPEED.crouch : p.running ? SPEED.run * (0.8 + 0.2 * Math.sqrt(p.energy)) : SPEED.walk * (1 - 0.22 * p.tired), s = Math.sin(p.yaw), c = Math.cos(p.yaw), k = 1 - Math.exp(-dt * 9);
       p.vx += ((-s * f + c * r) * v - p.vx) * k; p.vz += ((-c * f - s * r) * v - p.vz) * k;
       const x0 = p.x, z0 = p.z, steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vz) * dt) / 0.12)); // de a poquito, para no atravesar nada
       for (let i = 0; i < steps; i++) { p.x += (p.vx * dt) / steps; p.z += (p.vz * dt) / steps; push(); }
       const gone = Math.hypot(p.x - x0, p.z - z0);
-      p.moving = gone > dt * 0.25; stride += gone;
-      if (stride > (p.running ? 1.25 : p.crouched ? 0.62 : 0.78)) { stride = 0; onStep(p.running ? 1 : p.crouched ? 0.25 : 0.55, world.wood(p)); }
+      p.moving = gone > dt * 0.25; p.side += (r - p.side) * k * 0.6;
+      // Cansancio: correr gasta el aire; sin aire hay que caminar hasta recuperarlo
+      const rushing = p.running && p.moving; p.energy = Math.min(1, Math.max(0, p.energy + (rushing ? -dt / 11 : dt / (p.moving ? 17 : 10))));
+      if (p.energy <= 0) p.spent = true; else if (p.energy > 0.38) p.spent = false;
+      p.tired += ((1 - p.energy) - p.tired) * (1 - Math.exp(-dt * (rushing ? 1.6 : 0.7))); p.pace += ((rushing ? 1 : 0) - p.pace) * (1 - Math.exp(-dt * 6));
+      const before = Math.floor(p.phase / Math.PI); p.phase += (gone / (p.running ? STEP.run : p.crouched ? STEP.crouch : STEP.walk)) * Math.PI;
+      if (Math.floor(p.phase / Math.PI) !== before) { onStep((p.running ? 1 : p.crouched ? 0.25 : 0.55) * (1 + 0.7 * p.tired), world.wood(p)); } // cansado, pisa más pesado
       p.y += (world.ground(p.x, p.z) - p.y) * (1 - Math.exp(-dt * 12));
       p.eye += ((p.crouched ? EYES.down : EYES.up) - p.eye) * (1 - Math.exp(-dt * 8));
       p.bob = still ? 0 : p.bob + ((p.moving ? 1 : 0) - p.bob) * k;

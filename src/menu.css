@@ -1,6 +1,7 @@
 @import "@fontsource/national-park/latin-400.css";
 @import "@fontsource/national-park/latin-600.css";
 @import "@fontsource/national-park/latin-800.css";
+@import "@fontsource/mansalva/latin-400.css";
 :root{color-scheme:dark;--night:#060807;--bone:#e9e2c8;--dim:#a9aa98;--line:#e9e2c84d;--wood:#4a3020}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -89,8 +90,6 @@ input[type=range]::-moz-range-thumb{width:14px;height:28px;background:var(--bone
 #who .row{margin-top:10px}
 @media(max-width:800px){#who{left:16px;right:16px;width:auto;top:auto;bottom:16px;transform:none}}
 body:not(.flat) #cards :focus-visible{outline:none}
-#who label{font-weight:600}
-#name{height:46px;width:100%;padding:0 14px;background:#0f1310;border:2px solid var(--line);border-radius:5px}
 .flat #cards{display:flex;gap:12px;justify-content:center;pointer-events:auto}
 .flat #cards button{position:static;color:var(--bone);font-size:18px;padding:10px 22px;border:2px solid var(--line)}
 .flat #cards [aria-checked=true]{background:var(--bone);color:#17130c}
@@ -101,7 +100,23 @@ body:not(.flat) #cards :focus-visible{outline:none}
 kbd{display:inline-block;min-width:26px;padding:1px 7px;margin-right:4px;border:1px solid var(--line);border-radius:4px;font:600 14px/1.5 "National Park",sans-serif;text-align:center}
 #prompt{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:6px 16px;background:#060807b3;border-radius:6px;font-weight:600}
 #prompt:empty{display:none}
-[data-view=play] #scene{cursor:none}
+[data-note] #prompt{left:auto;right:5vw;top:50%;transform:none}
+[data-view=play] #scene,[data-view=drive] #scene,[data-view=cut] #scene{cursor:none}
+
+/* Cinemática: franjas negras, diálogo y aviso para saltear */
+#cine::before,#cine::after{content:"";position:fixed;left:0;right:0;height:9vh;background:#000;transition:transform 1.2s}
+#cine::before{top:0;transform:translateY(-100%)}
+#cine::after{bottom:0;transform:translateY(100%)}
+[data-view=drive] #cine::before,[data-view=drive] #cine::after,[data-view=cut] #cine::before,[data-view=cut] #cine::after{transform:none}
+#talk{position:fixed;left:50%;bottom:calc(9vh + 20px);transform:translateX(-50%);width:max-content;max-width:min(820px,84vw);padding:8px 20px;background:#000a;border-radius:6px;font-size:23px;line-height:1.35;text-align:center;text-wrap:balance;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+#talk.on{opacity:1;visibility:visible}
+#talk b{margin-right:10px;color:#e3b06a}
+#talk.mama b{color:#e59a90}
+#talk.cut span{display:inline-block;animation:cut 1.3s steps(1) infinite}
+@keyframes cut{0%,18%,27%,60%,69%,100%{opacity:1;transform:none;text-shadow:none}20%{opacity:.25;transform:translateX(5px)}23%{opacity:.9;transform:translateX(-4px) skewX(-9deg);text-shadow:3px 0 #e5554d,-3px 0 #4db8e5}63%{opacity:.4;transform:translateX(-6px) skewX(7deg);text-shadow:-3px 0 #e5554d,3px 0 #4db8e5}66%{opacity:.1}}
+@media(prefers-reduced-motion:reduce){#talk.cut span{animation:none}}
+#skip{position:fixed;right:24px;bottom:calc(4.5vh - 14px);color:var(--dim);font-size:15px;opacity:0;visibility:hidden;transition:opacity .6s,visibility .6s}
+[data-view=drive] #skip{opacity:1;visibility:visible;transition-delay:2.5s}
 
 #caption{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:80vw;padding:4px 14px;background:#000a;border-radius:4px;text-align:center;opacity:0;transition:opacity .4s;pointer-events:none;z-index:4}
 #caption.on{opacity:1}
