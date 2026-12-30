@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Cargando…</title>
+<meta name="claude:search" content="Menú principal de un juego de terror psicológico en primera persona. Un cartel de madera en un camino de bosque, de noche, muestra cuatro opciones: jugar, elegir personaje, opciones y salir del juego. Se maneja con mouse, teclado o tocando la pantalla. Escena 3D oscura, con linterna, niebla y sonido. Horror game main menu.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="./src/menu.css">
+</head>
+<body data-view="intro">
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<section id="intro">
+  <h1></h1>
+  <p>Jugalo con auriculares y a oscuras.</p>
+  <button id="enter" disabled>Cargando…</button>
+</section>
+
+<nav id="menu" aria-label="Menú principal" inert>
+  <button data-go="play">Jugar</button>
+  <button data-go="characters">Elegir personaje</button>
+  <button data-go="options">Opciones</button>
+  <button data-go="quit">Salir del juego</button>
+</nav>
+
+<section id="characters" class="panel" aria-labelledby="ch-title" inert>
+  <div id="cards" role="radiogroup" aria-label="Personaje"></div>
+  <form id="who">
+    <h2 id="ch-title">¿Quién va a cuidar la casa?</h2>
+    <p id="bio" aria-live="polite"></p>
+    <label for="name">Tu nombre</label>
+    <input id="name" maxlength="16" autocomplete="off" spellcheck="false">
+    <div class="row"><button type="button" data-back>Volver</button><button id="confirm" class="main">Confirmar</button></div>
+  </form>
+</section>
+
+<section id="options" class="panel" aria-labelledby="op-title" inert>
+  <h2 id="op-title">Opciones</h2>
+  <div class="seg two" role="tablist" aria-label="Secciones">
+    <button type="button" role="tab" id="tab-settings" aria-controls="settings" aria-selected="true">Ajustes</button>
+    <button type="button" role="tab" id="tab-controls" aria-controls="controls" aria-selected="false">Controles</button>
+  </div>
+  <div id="controls" role="tabpanel" aria-labelledby="tab-controls" hidden>
+    <h3>En el juego</h3>
+    <dl>
+      <div><dt>Moverte</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd></div>
+      <div><dt>Mirar</dt><dd>Mouse</dd></div>
+      <div><dt>Correr</dt><dd><kbd>Shift</kbd></dd></div>
+      <div><dt>Agacharte o pararte</dt><dd><kbd>C</kbd></dd></div>
+      <div><dt>Linterna</dt><dd><kbd>F</kbd></dd></div>
+      <div><dt>Abrir</dt><dd><kbd>E</kbd></dd></div>
+      <div><dt>Pausa</dt><dd><kbd>Esc</kbd></dd></div>
+    </dl>
+    <h3>En el menú</h3>
+    <dl>
+      <div><dt>Moverte entre opciones</dt><dd><kbd>↑</kbd><kbd>↓</kbd></dd></div>
+      <div><dt>Elegir</dt><dd><kbd>Enter</kbd></dd></div>
+      <div><dt>Volver</dt><dd><kbd>Esc</kbd></dd></div>
+    </dl>
+    <div class="row"><button type="button" data-back class="main">Listo</button></div>
+  </div>
+  <form id="settings" role="tabpanel" aria-labelledby="tab-settings">
+    <fieldset><legend>Calidad gráfica</legend>
+      <div class="seg">
+        <input type="radio" name="quality" id="q-low" value="low"><label for="q-low">Baja</label>
+        <input type="radio" name="quality" id="q-mid" value="mid"><label for="q-mid">Media</label>
+        <input type="radio" name="quality" id="q-high" value="high"><label for="q-high">Alta</label>
+      </div>
+      <p>Si tu PC es viejita, dejala en baja.</p>
+    </fieldset>
+    <div class="field"><label for="brightness">Brillo</label><output for="brightness"></output><input type="range" id="brightness" min="50" max="150" step="5"></div>
+    <div class="field"><label for="volume">Volumen</label><output for="volume"></output><input type="range" id="volume" min="0" max="100" step="5"></div>
+    <div class="field"><label for="sensitivity">Sensibilidad del mouse</label><output for="sensitivity"></output><input type="range" id="sensitivity" min="20" max="200" step="10"></div>
+    <div class="check"><input type="checkbox" id="subtitles"><label for="subtitles">Subtítulos, también de los ruidos</label></div>
+    <div class="row"><button type="button" id="reset">Restablecer</button><button type="button" data-back class="main">Listo</button></div>
+  </form>
+</section>
+
+<section id="quit" class="panel" aria-labelledby="qu-title" inert>
+  <h2 id="qu-title">¿Ya te vas?</h2>
+  <p>La luz de la casa sigue prendida.</p>
+  <div class="row"><button type="button" id="leave">Salir</button><button type="button" data-back class="main">Me quedo</button></div>
+</section>
+
+<section id="pause" class="panel" aria-labelledby="pa-title" inert>
+  <h2 id="pa-title">Pausa</h2>
+  <button type="button" id="resume" class="main">Seguir</button>
+  <button type="button" id="pause-options">Opciones</button>
+  <button type="button" id="to-menu">Volver al menú</button>
+</section>
+
+<section id="black" inert>
+  <h2></h2><p></p>
+  <button type="button" data-back>Volver al menú</button>
+</section>
+
+<ul id="keys" aria-label="Controles">
+  <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverte</li>
+  <li><kbd>C</kbd> agacharte</li>
+  <li><kbd>Shift</kbd> correr</li>
+  <li><kbd>F</kbd> linterna</li>
+  <li><kbd>Esc</kbd> pausa</li>
+</ul>
+<p id="prompt" aria-live="polite"></p>
+
+<p id="caption" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

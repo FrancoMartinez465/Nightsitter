@@ -1,0 +1,48 @@
+// Caminar en primera persona: teclas, mirada, choques y pasos.
+const SPEED = { walk: 1.9, run: 4.1, crouch: 0.95 }, EYES = { up: 1.62, down: 0.92 }, RADIUS = 0.3;
+const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd', ShiftLeft: 'run', ShiftRight: 'run' };
+
+// world: { ground(x, z), walls: [[x1, z1, x2, z2, grosor]], inside(p) }
+export function createWalker(world, onStep) {
+  const p = { x: 0.5, y: 0, z: 5.5, yaw: 0, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, running: false, moving: false, bob: 0 };
+  const held = new Set();
+  let stride = 0;
+
+  function push() { // saca al jugador de adentro de las paredes
+    for (let n = 0; n < 3; n++) for (const [x1, z1, x2, z2, thick = 0] of world.walls) {
+      const dx = x2 - x1, dz = z2 - z1, l = dx * dx + dz * dz, t = l ? Math.min(1, Math.max(0, ((p.x - x1) * dx + (p.z - z1) * dz) / l)) : 0;
+      const ox = p.x - x1 - dx * t, oz = p.z - z1 - dz * t, d = Math.hypot(ox, oz), min = RADIUS + thick;
+      if (d < min && d > 1e-6) { p.x += (ox / d) * (min - d); p.z += (oz / d) * (min - d); }
+    }
+    world.inside(p);
+  }
+
+  return {
+    p,
+    reset() { Object.assign(p, { x: 0.5, z: 5.5, yaw: 0, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, bob: 0 }); p.y = world.ground(p.x, p.z); held.clear(); },
+    release() { held.clear(); },
+    key(e, isDown) {
+      if (e.code === 'KeyC') { if (isDown && !e.repeat) p.crouched = !p.crouched; return true; }
+      const k = KEYS[e.code]; if (!k) return false;
+      isDown ? held.add(k) : held.delete(k);
+      if (k === 'run' && isDown && !e.repeat) p.crouched = false; // correr te para
+      return true;
+    },
+    look(dx, dy, sens) { p.yaw -= dx * 0.0021 * sens; p.pitch = Math.min(1.35, Math.max(-1.35, p.pitch - dy * 0.0021 * sens)); },
+    update(dt, still) {
+      let f = held.has('w') - held.has('s'), r = held.has('d') - held.has('a');
+      const l = Math.hypot(f, r) || 1; f /= l; r /= l;
+      p.running = held.has('run') && f > 0 && !p.crouched;
+      const v = p.crouched ? SPEED.crouch : p.running ? SPEED.run : SPEED.walk, s = Math.sin(p.yaw), c = Math.cos(p.yaw), k = 1 - Math.exp(-dt * 9);
+      p.vx += ((-s * f + c * r) * v - p.vx) * k; p.vz += ((-c * f - s * r) * v - p.vz) * k;
+      const x0 = p.x, z0 = p.z, steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vz) * dt) / 0.12)); // de a poquito, para no atravesar nada
+      for (let i = 0; i < steps; i++) { p.x += (p.vx * dt) / steps; p.z += (p.vz * dt) / steps; push(); }
+      const gone = Math.hypot(p.x - x0, p.z - z0);
+      p.moving = gone > dt * 0.25; stride += gone;
+      if (stride > (p.running ? 1.25 : p.crouched ? 0.62 : 0.78)) { stride = 0; onStep(p.running ? 1 : p.crouched ? 0.25 : 0.55, world.wood(p)); }
+      p.y += (world.ground(p.x, p.z) - p.y) * (1 - Math.exp(-dt * 12));
+      p.eye += ((p.crouched ? EYES.down : EYES.up) - p.eye) * (1 - Math.exp(-dt * 8));
+      p.bob = still ? 0 : p.bob + ((p.moving ? 1 : 0) - p.bob) * k;
+    },
+  };
+}
