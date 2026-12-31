@@ -48,7 +48,7 @@ export function createInterior({ renderer, onStep, body }) {
   b.done(); const parts = scene.children.filter((m) => m.userData.floor !== undefined);
 
   /* Los chicos: el nene sentado en la alfombra del living, la nena parada entre las dos camas. Siguen con la cabeza a quien entra. */
-  const kids = [{ id: 'nene', p: [-3.4, 0.012, -2.15], ry: 2.2 }, { id: 'nena', p: [3.76, UP, -2.95], ry: -0.5 }].map((k, i) => { const body = createBody(k.id); body.group.position.set(...k.p); body.group.rotation.y = k.ry; scene.add(body.group); body.look = 0; body.up = 0;
+  const kids = [{ id: 'nene', p: [-3.4, 0.012, -2.15], ry: 2.2 }, { id: 'nena', p: [3.76, UP, -2.95], ry: -0.5 }].map((k, i) => { const body = createBody(k.id); body.group.position.set(...k.p); body.group.rotation.y = k.ry; scene.add(body.group); import('./ropa.js').then((m) => body.wear(m.default[k.id])).catch(() => {}); body.look = 0; body.up = 0;
     return { ...k, body, head: new THREE.Vector3(k.p[0], k.p[1] + (i ? 1.05 : 0.6), k.p[2]), move(dt, t, w) {
       const g = body.group, dx = w.x - k.p[0], dz = w.z - k.p[2], d = Math.hypot(dx, dz); g.visible = Math.abs(w.y - k.p[1]) < 1.9; if (!g.visible) return; let a = Math.atan2(dx, dz) - k.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); const see = Math.abs(w.y - k.p[1]) < 0.5 && d < 5.5 && Math.abs(a) < 2.3, e = 1 - Math.exp(-dt * 1.6);
       body.look += ((see ? Math.max(-1.25, Math.min(1.25, a)) : 0) - body.look) * e; body.up += ((see ? Math.max(-0.75, Math.min(0.1, -Math.atan2(w.y + 1.6 - (k.p[1] + (i ? 1.05 : 0.62)), Math.max(0.5, d)))) : i ? 0.05 : 0.42) - body.up) * e;

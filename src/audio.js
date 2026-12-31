@@ -79,9 +79,23 @@ export function howl() {
 export const knock = () => hit(210 + Math.random() * 40, 0.12, 0.7, 5);
 export const step = (force, onWood) => (onWood ? hit(130, 0.13, 0.9 * force, 3) : (hit(480 + Math.random() * 260, 0.11, 0.42 * force, 0.8), hit(1500, 0.07, 0.16 * force, 0.7, 0.035)));
 export const click = () => { hit(2600, 0.03, 0.5, 2); hit(1500, 0.04, 0.35, 2, 0.05); };
-export function chains() {
-  const pan = Math.random() < 0.5 ? -0.8 : 0.8;
-  for (let i = 0; i < 9; i++) hit(1700 + Math.random() * 1800, 0.16, 0.13, 26, i * 0.13 + Math.random() * 0.08, pan);
+// Un eslabón contra otro: parciales metálicos desafinados que se apagan rápido
+function clink(when, gain, out, base = 1500 + Math.random() * 1300) {
+  const t = ctx.currentTime + when; [[1, 1, 0.3], [1.74, 0.75, 0.21], [2.63, 0.5, 0.14], [3.91, 0.3, 0.09]].forEach(([m, k, l]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = base * m * (0.985 + Math.random() * 0.03); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * k, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + l); o.connect(g).connect(out); o.start(t); o.stop(t + l + 0.02); });
+}
+// Salida con lugar: un costado, más opaca cuanto más lejos, y un eco corto del monte
+function place(pan, cutoff, wet, seconds) {
+  const f = ctx.createBiquadFilter(), p = ctx.createStereoPanner(), e = ctx.createDelay(1), b = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = cutoff; p.pan.value = Math.max(-1, Math.min(1, pan)); e.delayTime.value = 0.19; b.gain.value = wet; f.connect(p).connect(master); p.connect(e).connect(b); b.connect(e); b.connect(master); setTimeout(() => { b.disconnect(); e.disconnect(); p.disconnect(); }, seconds * 1000); return f;
+}
+export function chains() { // alguien arrastra una cadena, lejos
+  if (!ctx) return; const out = place(Math.random() < 0.5 ? -0.7 : 0.7, 4200, 0.4, 7); let t = 0.05;
+  for (let k = 0; k < 3; k++) { for (let i = 0, n = 5 + Math.floor(Math.random() * 4); i < n; i++) { clink(t, 0.11 * (0.5 + Math.random() * 0.6), out); t += 0.045 + Math.random() * 0.09; } t += 0.35 + Math.random() * 0.4; }
+}
+// La hamaca: rechina en cada punta del vaivén y la cadena se acomoda. near: 0 lejos, 1 al lado
+export function swing(near, pan, back) {
+  if (!ctx || near <= 0) return; const v = near ** 1.5, out = place(pan, 1300 + 6500 * near, 0.28, 4), t = ctx.currentTime + 0.01, len = back ? 0.5 : 0.62, b = (back ? 560 : 690) * (0.97 + Math.random() * 0.06);
+  for (const [m, k] of [[1, 1], [2.02, 0.55], [3.05, 0.3]]) { const o = ctx.createOscillator(), g = ctx.createGain(), w = ctx.createOscillator(), d = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(b * m * 0.86, t); o.frequency.linearRampToValueAtTime(b * m * 1.08, t + len * 0.55); o.frequency.linearRampToValueAtTime(b * m * 0.94, t + len); w.type = 'sawtooth'; w.frequency.value = 31 + Math.random() * 12; d.gain.value = b * m * 0.022; w.connect(d).connect(o.frequency); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26 * v * k, t + len * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); w.start(t); o.stop(t + len + 0.02); w.stop(t + len + 0.02); }
+  for (let i = 0, n = 3 + Math.floor(Math.random() * 3); i < n; i++) clink(len * 0.5 + i * 0.06 + Math.random() * 0.05, 0.2 * v * (0.5 + Math.random() * 0.6), out);
 }
 
 // Silbido humano, lejos y atrás: tres notas

@@ -440,7 +440,7 @@ export async function createScene(canvas, reduced, onStep) {
     houseDoor: world(0.25, 1.1), note, first, drive,
     // La nota que se puede usar desde acá, y si ya tiene la linterna
     using() { return s.inside ? null : reading() || (!first.done && Math.hypot(walker.p.x - log.p.x, walker.p.z - log.p.z) < 2.1 ? first : !note.done && this.atDoor() ? note : null); },
-    get reading() { return s.inside ? indoors.reading : !!reading(); }, get armed() { return first.done; }, get haunting() { return act.kind; }, gate: GATE, haunt, scares, spot: trail.spot, figureAt: FIGURE_AT, wind,
+    get reading() { return s.inside ? indoors.reading : !!reading(); }, get armed() { return first.done; }, get haunting() { return act.kind; }, gate: GATE, haunt, scares, spot: trail.spot, hammock: trail.hammock, figureAt: FIGURE_AT, wind,
     atDoor() { const [a, b] = local(walker.p.x, walker.p.z); return Math.abs(a) < 1.1 && b < 1.5 && b > 0; }, setQuality, frame,
     setBrightness(b) { post2.uniforms.bright.value = b; },
     setPlayer(i) { me = i; shadowsDirty = true; },

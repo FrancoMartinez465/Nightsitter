@@ -11,6 +11,7 @@ document.title = $('#intro h1').textContent = GAME;
 const body = document.body, items = $$('#menu button'), order = ['play', 'characters', 'options', 'quit'];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const IDLE = 20; // segundos quieto hasta que aparece la segunda sombra
+let swung = 0, swungAt = -1e5; // la hamaca del camino
 let stage = null, view = 'intro', focus = 0, lastInput = performance.now(), haunted = false, playAfter = false, walking = false, driving = false, timer, capTimer, keysTimer;
 
 /* Subtítulos */
@@ -90,6 +91,7 @@ const light = {
 function walkTick(dt) {
   if (!hinted && !stage.indoors && stage.walker.p.z < 300 && !torch) { hinted = true; $('#prompt').textContent = F_HINT; }
   audio.effort(stage.walker.p.tired, pants()); beats.tick(dt);
+  { const h = stage.hammock, w = stage.walker.p; if (h.turn !== swung) { swung = h.turn; const dx = h.x - w.x, dz = h.z - w.z, d = Math.hypot(dx, dz), near = stage.indoors ? 0 : 1 - Math.max(0, d - 2) / 34; if (near > 0) { audio.swing(near, 0.85 * (dx * Math.cos(w.yaw) - dz * Math.sin(w.yaw)) / Math.max(d, 1.5), h.turn % 2 === 0); if (near > 0.3 && performance.now() - swungAt > 14000) { swungAt = performance.now(); caption('[rechina una hamaca]'); } } } }
 }
 
 /* Caminar hasta la casa */
