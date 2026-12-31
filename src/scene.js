@@ -366,6 +366,7 @@ export async function createScene(canvas, reduced, onStep) {
     embody(cam, w, t, dt, reduced ? 0 : Math.sin(t * 1.1) * 0.008); cam.updateMatrixWorld(); const down = 1 - 0.7 * Math.min(1, Math.max(0, -w.pitch - 0.3) / 0.7), power = s.light * down;
     light.position.copy(cam.position).add(v.set(0.2, -0.16, 0.25).applyQuaternion(cam.quaternion)); wide.position.copy(light.position); cam.getWorldDirection(look); want.copy(cam.position).addScaledVector(look, 6); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 14)); light.target.position.copy(aim); light.intensity = 17 * power; wide.intensity = 7 * power;
     const M = people[me].meshes; for (const n of ['skin', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n].material; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(1 - 0.75 * s.light); }
+    people[me].pinch(false); people[me].hold(indoors.chores.arms(cam, w, s.paused ? 0 : dt));
   }
   function build() { if (indoors) return; indoors = createInterior({ renderer, onStep, body: inHands }); indoors.quality(QUALITY[quality]); setLite(quality === 'low', indoors.scene); }
   // La entrada de la casa vista por la puerta: el interior dibujado con esta misma cámara, sin nada de lo que queda de este lado de la pared
@@ -381,7 +382,7 @@ export async function createScene(canvas, reduced, onStep) {
     build(); peekRT.setSize(4, 4); peeked = false;
     note.stop(); first.stop(); haunt(null); s.walking = false; s.inside = true; s.light = 0; s.torchOn = false; people.forEach((p, i) => { p.group.visible = i === me; }); indoors.scene.add(people[me].group); people[me].meshes.metal.visible = true; indoors.resize(W / H); aim.set(0, 1.5, -6); indoors.start(); renderer.setRenderTarget(target); return indoors.ready();
   }
-  function leaveHouse() { if (!s.inside) return; s.inside = false; people.forEach((p) => scene.add(p.group)); }
+  function leaveHouse() { if (!s.inside) return; s.inside = false; people[me].hold({ L: { k: 0 }, R: { k: 0 } }); people.forEach((p) => scene.add(p.group)); }
 
   function frame(t, dt) {
     if (s.inside) { indoors.update(s.paused ? 0 : dt, t, s, reduced); return finish(indoors.scene, indoors.camera, t, dt); }
