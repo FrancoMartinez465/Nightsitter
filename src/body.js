@@ -370,6 +370,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
   // Primera persona: la cabeza no se ve, pero sigue haciendo sombra
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); let first = false; const kept = {};
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), turnR = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0))).invert(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), rest = { L: new THREE.Vector3(...dir(1)), R: new THREE.Vector3(...dir(-1)) };
+  const BEND = 0.5, q5 = new THREE.Quaternion(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
   const now = { gait: 0, run: 0, down: 0, light: 0 };
   const api = {
     group, joints: J, meshes, scale: k0,
@@ -410,8 +411,11 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     pinch(on) { J.pinchL.scale.setScalar(on ? 1 : 1e-4); J.openL.scale.setScalar(on ? 1e-4 : 1); },
     // Las dos manos ocupadas. h: { L, R }, cada una { p: muñeca, q: hacia dónde mira la mano, k: cuánto manda }. En la derecha, x va al revés del pulgar
     hold(h) {
-      const free = 1 - Math.min(1, h.R.k * 4); J.fistR.scale.setScalar(max(1e-4, free > 0.5 ? 1 : 1e-4)); J.openR.scale.setScalar(free > 0.5 ? 1e-4 : 1); J.lamp.scale.setScalar(free > 0.5 ? 1 : 1e-4);
-      for (const s of ['L', 'R']) { const { p, q, k } = h[s], up = J['up' + s], home = s === 'L' ? shoulder : shoulderR; if (k <= 0) { up.position.copy(home); continue; } const fo = J['fo' + s], a = q2.copy(up.quaternion), b = q3.copy(fo.quaternion); api.reach(s, p, h.out ?? 0.7, true); up.position.lerp(home, 1 - k); up.quaternion.slerpQuaternions(a, q4.copy(up.quaternion), k); fo.quaternion.slerpQuaternions(b, q4.copy(fo.quaternion), k); fo.updateWorldMatrix(true, false); fo.getWorldQuaternion(q0).invert(); J['ha' + s].quaternion.slerp(q0.multiply(q1.copy(q).multiply(s === 'L' ? held.turn : turnR)), k); }
+      const free = 1 - Math.min(1, h.R.k * 4), fist = free > 0.5 || h.R.fist; J.fistR.scale.setScalar(fist ? 1 : 1e-4); J.openR.scale.setScalar(fist ? 1e-4 : 1); J.lamp.scale.setScalar(free > 0.5 ? 1 : 1e-4);
+      for (const s of ['L', 'R']) { const { p, q, k } = h[s], up = J['up' + s], home = s === 'L' ? shoulder : shoulderR; if (k <= 0) { up.position.copy(home); continue; } const fo = J['fo' + s], a = q2.copy(up.quaternion), b = q3.copy(fo.quaternion); 
+        // La muñeca dobla hasta donde dobla una de verdad: de ahí en más gira el brazo entero, sin que la mano se despegue de lo que agarra
+        const w = q5.copy(q), palm = v4.set(0, -0.088, 0.021).applyQuaternion(q).add(p), at = v5.copy(p); for (let i = 0; i < 4; i++) { api.reach(s, at, h.out ?? 0.7, 0.34); fo.updateWorldMatrix(true, false); v0.copy(rest[s]).applyQuaternion(fo.getWorldQuaternion(q0)).normalize(); v1.set(0, -1, 0).applyQuaternion(w); const bent = v1.angleTo(v0); if (bent < BEND + 0.02) break; q0.setFromUnitVectors(v1, v0); w.premultiply(q1.identity().slerp(q0, 1 - BEND / bent)); at.set(0, 0.088, -0.021).applyQuaternion(w).add(palm); }
+        up.position.lerp(home, 1 - k); up.quaternion.slerpQuaternions(a, q4.copy(up.quaternion), k); fo.quaternion.slerpQuaternions(b, q4.copy(fo.quaternion), k); fo.updateWorldMatrix(true, false); fo.getWorldQuaternion(q0).invert(); J['ha' + s].quaternion.slerp(q0.multiply(q1.copy(w).multiply(s === 'L' ? held.turn : turnR)), k); }
     },
     // La mano pivotea sobre la llave para quedar en línea con el brazo
     wristFor(p, q, out, at = PINCH) { J.upL.getWorldPosition(v0); v0.y -= 0.12; v0.sub(p).negate(); v1.set(1, 0, 0).applyQuaternion(q); v0.addScaledVector(v1, -v0.dot(v1)).normalize(); v2.set(0, -1, 0).applyQuaternion(q); const a = v2.angleTo(v0); if (a > 0.6) v0.lerpVectors(v2, v0, 0.6 / a).normalize(); q.premultiply(q0.setFromUnitVectors(v2, v0)); return out.copy(at).multiplyScalar(-held.size).applyQuaternion(q).add(p); },
@@ -419,7 +423,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     // Lleva la muñeca a un punto del mundo, con el codo hacia abajo y afuera
     // `lean`: si el brazo no llega, adelanta el hombro
     reach(s, target, out = 0.5, lean = false) {
-      const up = J['up' + s], fo = J['fo' + s], k = s === 'L' ? 1 : -1, P = J.chest; P.updateWorldMatrix(true, false); const T = P.worldToLocal(v0.copy(target)).sub(s === 'L' ? shoulder : shoulderR), F = FORE * fo.scale.y; { up.position.copy(s === 'L' ? shoulder : shoulderR); if (lean) { up.position.y -= 0.07; T.y += 0.07; } const far = T.length() - UP - F + 0.004; if (lean && far > 0) { up.position.addScaledVector(gap.copy(T).normalize(), min(far, 0.15)); T.sub(gap.multiplyScalar(min(far, 0.15))); } } const D = min(T.length(), UP + F - 0.002); T.normalize();
+      const up = J['up' + s], fo = J['fo' + s], k = s === 'L' ? 1 : -1, P = J.chest; P.updateWorldMatrix(true, false); const T = P.worldToLocal(v0.copy(target)).sub(s === 'L' ? shoulder : shoulderR), F = FORE * fo.scale.y; { up.position.copy(s === 'L' ? shoulder : shoulderR); if (lean) { up.position.y -= 0.07; T.y += 0.07; } const far = T.length() - UP - F + 0.004; if (lean && far > 0) { up.position.addScaledVector(gap.copy(T).normalize(), min(far, lean === true ? 0.15 : lean)); T.sub(gap.multiplyScalar(min(far, lean === true ? 0.15 : lean))); } } const D = min(T.length(), UP + F - 0.002); T.normalize();
       const a = Math.acos(min(1, max(-1, (UP * UP + D * D - F * F) / (2 * UP * D)))), pole = v1.set(k * out, -1, -0.25); pole.addScaledVector(T, -pole.dot(T)).normalize();
       const d1 = v2.copy(T).multiplyScalar(cos(a)).addScaledVector(pole, sin(a)), d2 = v3.copy(T).multiplyScalar(D).addScaledVector(d1, -UP).normalize(); up.quaternion.copy(q0.setFromUnitVectors(rest[s], d1)); fo.quaternion.setFromUnitVectors(rest[s], d2.applyQuaternion(q1.copy(q0).invert()));
     },
