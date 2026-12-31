@@ -303,6 +303,9 @@ export async function createScene(canvas, reduced, onStep) {
 
   // Lo que hace el otro en el camino: asomarse detrás de un árbol e irse, cruzar corriendo o aparecerse de frente
   const mix = (a, b, k) => a + (b - a) * k;
+  const CROSS = 9; // a cuánto corre, en m/s
+  // ¿Entra en cuadro ese punto? edge: margen, en radianes
+  const inView = (x, z, edge = 0) => { const w = walker.p, a = Math.atan2(w.x - x, w.z - z) - w.yaw, h = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect); return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < h + edge; };
   function stalk(t, dt) {
     if (!act.kind) return; const w = walker.p, g = ghost.group; act.t += dt;
     if (act.kind === 'peek' || act.kind === 'leave') {
@@ -310,24 +313,34 @@ export async function createScene(canvas, reduced, onStep) {
       const [tx, , tz] = trail.spot(HIDE, FIGURE_AT), l = Math.hypot(tx - w.x, tz - w.z) || 1, dx = (tx - w.x) / l, dz = (tz - w.z) / l; let sx = dz, sz = -dx; if (sx > 0) { sx = -sx; sz = -sz; }
       const going = act.kind === 'leave', hide = going ? smooth(0, 1.2, act.t) : 0, out = going ? 1 - hide : smooth(0, 2.2, act.t);
       if (going && act.t > 1.4) return haunt(null); // ya no se la ve: cuando llegás, atrás del árbol no hay nadie
-      const x = tx + dx * 0.62 + sx * mix(-0.2, 0.25, out), z = tz + dz * 0.62 + sz * mix(-0.2, 0.25, out), yaw = Math.atan2(w.x - x, w.z - z), k = Math.sign(sx * Math.cos(yaw) - sz * Math.sin(yaw)) || 1; g.position.set(x, height(x, z), z); g.rotation.y = yaw; ghost.pose({ t, nod: 0.1 }); const J = ghost.joints, q = out * out; const lean = J.head.rotation.z * 0.5; J.spine.rotation.z = -k * 0.2 * q; J.chest.rotation.z = -k * 0.24 * q; J.neck.rotation.z = -k * 0.16 * q; J.head.rotation.z = -k * (0.12 + 0.42 * smooth(2.5, 6, act.t) * !going) * q + lean; g.updateMatrixWorld(true);
-      ghost.reach(k > 0 ? 'L' : 'R', v.set(tx + sx * 0.5 + dx * 0.12, g.position.y + mix(1.2, 1.42, out), tz + sz * 0.5 + dz * 0.12), 0.9);
+      const x = tx + dx * 0.62 + sx * mix(0, 0.25, out), z = tz + dz * 0.62 + sz * mix(0, 0.25, out), yaw = Math.atan2(w.x - x, w.z - z), k = Math.sign(sx * Math.cos(yaw) - sz * Math.sin(yaw)) || 1; g.position.set(x, height(x, z), z); g.rotation.y = yaw; ghost.pose({ t, nod: 0.1 }); const J = ghost.joints, q = out * out; const lean = J.head.rotation.z * 0.5; J.spine.rotation.z = -k * 0.2 * q; J.chest.rotation.z = -k * 0.24 * q; J.neck.rotation.z = -k * 0.16 * q; J.head.rotation.z = -k * (0.12 + 0.42 * smooth(2.5, 6, act.t) * !going) * q + lean; g.updateMatrixWorld(true);
+      // Escondida, los dos brazos van pegados al pecho: si cuelgan, asoman a los costados del tronco. Asomada, una mano se agarra de la corteza
+      const hold = smooth(0.2, 0.85, out); for (const m of [1, -1]) { const h = m === k ? hold : 0, f = 0.17; v.set(x - dx * f, g.position.y + 1.12, z - dz * f).lerp(gripAt.set(tx + sx * 0.5 + dx * 0.12, g.position.y + 1.42, tz + sz * 0.5 + dz * 0.12), h); ghost.reach(m > 0 ? 'L' : 'R', v, mix(0.05, 0.9, h)); }
     }
-    else if (act.kind === 'cross') { const x = act.x0 + act.dir * act.t * 7.4; g.position.set(x, height(x, act.z), act.z); g.rotation.y = act.dir * Math.PI / 2; ghost.pose({ gait: 1, run: 0.75, phase: act.t * 10.5, t }); if (act.t > 2.6) haunt(null); }
+    else if (act.kind === 'cross') {
+      // Entra y sale fuera de cuadro: nunca se la ve aparecer ni desaparecer. Esquiva los troncos que le quedan en el camino
+      const x = act.x0 + act.dir * act.t * CROSS; let z = act.z; for (const [tx, tz, r] of act.dodge) z += r * Math.exp(-(((x - tx) / 1.5) ** 2)); g.rotation.y = act.dir * Math.PI / 2 - Math.atan2(z - (act.lastZ || z), CROSS * Math.max(dt, 0.001)) * act.dir; act.lastZ = z;
+      g.position.set(x, height(x, z), z); ghost.pose({ gait: 1, run: 0.85, phase: act.t * 12, t });
+      act.gone = act.t > act.mid && !inView(x, z, 0.1) ? act.gone + dt : 0; if (act.gone > 0.3 || Math.abs(x - act.x0) > 90) haunt(null);
+    }
     else if (act.kind === 'face') { g.rotation.y = Math.atan2(w.x - g.position.x, w.z - g.position.z); ghost.pose({ t: t * 5, nod: 0.16, tired: 0.6 }); ghost.joints.head.rotation.z = 0.42 + Math.sin(t * 40) * 0.06; { const J = ghost.joints, a = smooth(0, 0.4, act.t); for (const [k, m] of [['L', 1], ['R', -1]]) { J['up' + k].rotation.set(-0.75 * a - (m < 0 ? 0.25 * a : 0), 0, m * (0.3 + 0.25 * a)); J['fo' + k].rotation.set(-0.9 * a, 0, -m * 0.25 * a); J['ha' + k].rotation.x = -0.55 * a + 0.1 * Math.sin(t * 34 + m); } } g.position.addScaledVector(v.set(w.x - g.position.x, 0, w.z - g.position.z).normalize(), Math.min(dt * 1.6, Math.hypot(w.x - g.position.x, w.z - g.position.z) - 1.25)); if (act.t > act.long) haunt(null); }
   }
   function haunt(kind) {
     const w = walker.p; act.kind = kind; act.t = 0; ghost.group.visible = !!kind; if (!kind) return;
-    if (kind === 'cross') { act.dir = Math.random() < 0.5 ? 1 : -1; act.z = w.z - 13 - 1.3 * Math.hypot(w.vx, w.vz); // cruza siempre a unos 13 m, vengas caminando o corriendo
-      act.x0 = roadX(act.z) - act.dir * 9.5; ghost.group.position.set(act.x0, height(act.x0, act.z), act.z); }
+    if (kind === 'cross') {
+      // Cruza a unos 13 m, vengas caminando o corriendo. Arranca del lado que tengas más cerca fuera de la vista
+      const v0 = Math.hypot(w.vx, w.vz), from = (dir) => { let off = 9.5; for (; off < 30; off += 0.5) { const z = w.z - 13 - (off / CROSS) * v0; if (!inView(roadX(z) - dir * off, z, 0.14)) break; } return off; }, l = from(1), q = from(-1);
+      act.dir = Math.abs(l - q) < 1.5 ? (Math.random() < 0.5 ? 1 : -1) : l < q ? 1 : -1; const off = act.dir > 0 ? l : q; act.mid = off / CROSS; act.z = w.z - 13 - act.mid * v0; act.x0 = roadX(act.z) - act.dir * off; act.gone = 0; act.lastZ = null;
+      act.dodge = trail.trunks.filter(([x, z]) => Math.abs(z - act.z) < 0.85 && (x - act.x0) * act.dir > 0).map(([x, z]) => [x, z, act.z >= z ? 0.95 - (act.z - z) : -0.95 + (z - act.z)]);
+      ghost.group.position.set(act.x0, height(act.x0, act.z), act.z); return { dir: act.dir, mid: act.mid, speed: CROSS }; }
     if (kind === 'face') { act.long = 0.75; const far = 3 + 0.55 * Math.hypot(w.vx, w.vz), x = w.x - Math.sin(w.yaw) * far, z = w.z - Math.cos(w.yaw) * far; ghost.group.position.set(x, height(x, z), z); }
   }
 
   // Mientras lee la nota o abre, el cuerpo se acomoda solo frente a la puerta
   const gripAt = new THREE.Vector3(), holdA = new THREE.Quaternion(), holdB = new THREE.Quaternion();
   function toDoor(dt) {
-    const w = walker.p, open = note.st.step === 4, k = 1 - Math.exp(-dt * 3.2), [x, z] = world(open ? 0.9 - 0.28 * smooth(0, 0.5, note.st.open) : 0.25, open ? 0.54 + 0.56 * note.st.open : 1.22), turn = house.rotation.y - w.yaw + (open ? 0.14 * (1 - note.st.open) : 0);
-    w.x += (x - w.x) * k; w.z += (z - w.z) * k; w.y += (walker.ground(w.x, w.z) - w.y) * k; w.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k; w.pitch += ((open ? -0.42 * (1 - smooth(0, 0.5, note.st.open)) : -0.03) - w.pitch) * k; w.eye += ((open ? 1.62 - 0.3 * (1 - smooth(0, 0.3, note.st.open)) : 1.62) - w.eye) * k; w.crouched = w.moving = w.running = false; w.vx = w.vz = 0; w.bob += -w.bob * k; w.pace += -w.pace * k; w.side += -w.side * k; w.tired += -w.tired * dt * 0.25; w.energy = Math.min(1, w.energy + dt * 0.1);
+    const w = walker.p, open = note.st.step === 4, k = 1 - Math.exp(-dt * 3.2), [x, z] = world(open ? 0.9 - 0.28 * smooth(0.2, 0.7, note.st.open) : 0.25, open ? 0.54 - 0.16 * smooth(2.6, 3.1, note.st.t) + 0.72 * smooth(0.2, 1, note.st.open) : 1.22), turn = house.rotation.y - w.yaw + (open ? 0.14 * (1 - smooth(0.2, 0.8, note.st.open)) : 0);
+    w.x += (x - w.x) * k; w.z += (z - w.z) * k; w.y += (walker.ground(w.x, w.z) - w.y) * k; w.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k; w.pitch += ((open ? -0.42 * (1 - smooth(0.16, 0.5, note.st.open)) : -0.03) - w.pitch) * k; w.eye += ((open ? 1.62 - 0.3 * (1 - smooth(0.16, 0.45, note.st.open)) : 1.62) - w.eye) * k; w.crouched = w.moving = w.running = false; w.vx = w.vz = 0; w.bob += -w.bob * k; w.pace += -w.pace * k; w.side += -w.side * k; w.tired += -w.tired * dt * 0.25; w.energy = Math.min(1, w.energy + dt * 0.1);
   }
 
   function toLog(dt) {
@@ -376,7 +389,7 @@ export async function createScene(canvas, reduced, onStep) {
       embody(camera, w, t, dt, breathe); scares.update(dt, w, s);
       moon.target.position.set(w.x, w.y, w.z - 2); moon.position.copy(moon.target.position).addScaledVector(MOON, 1.7); moon.shadow.needsUpdate = true; torch.shadow.needsUpdate = torch.castShadow; stalk(t, dt);
       camera.updateMatrixWorld(); note.update(s.paused ? 0 : dt, camera, s.light, s.houseLit ? 1 : 0); first.update(s.paused ? 0 : dt, camera, 0, 1.15); people[me].meshes.metal.visible = first.st.step === 3 && first.st.t > 0.98;
-      { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v), me2 = people[me]; me2.pinch(note.turning && k > 0.02 && note.st.t < 3.4); if (note.turning) me2.wristFor(gripAt.copy(v), note.gq, v); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, 0.45, note.turning); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); if (note.turning) me2.turnHand(note.gq, k); } }
+      { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v), me2 = people[me]; me2.pinch(note.turning && k > 0.02 && note.pinching); if (note.turning) me2.wristFor(gripAt.copy(v), note.gq, v, note.gp); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, note.turning ? note.elbow : 0.45, note.turning); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); if (note.turning) me2.turnHand(note.gq, k); } }
     }
     camera.updateMatrixWorld(); sky.position.copy(camera.position); trail.update(camera.position.z, t, reduced); if (s.walking) { lowY += (w.y - lowY) * (1 - Math.exp(-dt * 1.5)); heaven.low(0.03, lowY - 0.3); }
 
@@ -440,7 +453,8 @@ export async function createScene(canvas, reduced, onStep) {
     houseDoor: world(0.25, 1.1), note, first, drive,
     // La nota que se puede usar desde acá, y si ya tiene la linterna
     using() { return s.inside ? null : reading() || (!first.done && Math.hypot(walker.p.x - log.p.x, walker.p.z - log.p.z) < 2.1 ? first : !note.done && this.atDoor() ? note : null); },
-    get reading() { return s.inside ? indoors.reading : !!reading(); }, get armed() { return first.done; }, get haunting() { return act.kind; }, gate: GATE, haunt, scares, spot: trail.spot, hammock: trail.hammock, figureAt: FIGURE_AT, wind,
+    get reading() { return s.inside ? indoors.reading : !!reading(); }, get armed() { return first.done; }, get haunting() { return act.kind; }, get runner() { return act.kind === 'cross' ? { x: ghost.group.position.x, z: ghost.group.position.z } : null; }, // dónde va el que cruza corriendo, para que el sonido lo siga
+    gate: GATE, haunt, scares, spot: trail.spot, hammock: trail.hammock, figureAt: FIGURE_AT, wind,
     atDoor() { const [a, b] = local(walker.p.x, walker.p.z); return Math.abs(a) < 1.1 && b < 1.5 && b > 0; }, setQuality, frame,
     setBrightness(b) { post2.uniforms.bright.value = b; },
     setPlayer(i) { me = i; shadowsDirty = true; },

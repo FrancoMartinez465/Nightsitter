@@ -126,7 +126,7 @@ function doorTick(dt) {
   if (text) p.textContent = text; else if (Object.values(STEPS).flat().includes(p.textContent)) p.textContent = '';
   if (!stage.armed && stage.walker.p.z < stage.gate + 0.6 && performance.now() - warned > 9000) { warned = performance.now(); say('Se está haciendo de noche. En el tronco hay algo pegado, mejor me fijo.', 4600); }
   if (doorAt < 0) return; const was = doorAt, at = (s) => was < s && doorAt >= s; doorAt += dt; // va con el tiempo del juego, para que la pausa lo frene
-  if (at(1.15)) audio.bolt(); if (at(1.8)) audio.bolt(); if (at(2.6)) { audio.hinge(); caption('[la puerta se abre]', 3000); } if (at(3.4)) { stage.state.houseLit = false; audio.click(); }
+  if (at(1.15)) audio.bolt(); if (at(1.8)) audio.bolt(); if (at(2.75)) audio.click(); if (at(3)) { audio.hinge(); caption('[la puerta se abre]', 3000); } if (at(3.4)) { stage.state.houseLit = false; audio.click(); }
   if (at(6.4)) { doorAt = -1; go('cut'); timer = setTimeout(() => { audio.carDoor(); audio.bolt(0.8); timer = setTimeout(enterHouse, 1500); }, 900); }
 }
 

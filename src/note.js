@@ -2,6 +2,7 @@
 // Pasos en la puerta: 0 pegada, 1 leyendo, 2 dada vuelta, 3 con la llave en la mano, 4 abriendo.
 // Pasos en el árbol: 0 clavada, 1 leyendo, 2 guardada, 3 agarrando la linterna.
 import * as THREE from 'three';
+import { PINCH, PALM } from './hand.js';
 import { canvas, tex } from './textures.js';
 import { drawing } from './drawing.js';
 
@@ -70,8 +71,12 @@ export function createNote({ scene, house, door, lock, lamp, mount, renderer }) 
   const eye = new THREE.Vector3(), eq = new THREE.Quaternion(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), KP = new THREE.Vector3(), KQ = new THREE.Quaternion();
 
   const grab = new THREE.Vector3(), gq = new THREE.Quaternion(), HOLD = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2); // de la llave a la mano que la pellizca
+  // Un punto de la puerta, aunque esté abriéndose
+  const inDoor = (p, x, y, z, q) => { p.set(x, y, z).sub(door.position); door.updateWorldMatrix(true, false); door.localToWorld(p); door.getWorldQuaternion(q); };
+  const gp = new THREE.Vector3(), knobAt = new THREE.Vector3(), knobQ = new THREE.Quaternion();
   return {
-    st, root, key, gq,
+    st, root, key, gq, gp,
+    get pinching() { return st.t < 2.42; }, get elbow() { return 0.45 - 0.5 * smooth(2.2, 2.68, st.t); },
     get turning() { return !tree && st.on && st.step > 3; },
     // Se escribe de nuevo en cada partida, con el nombre que eligió el jugador
     start(name) { for (const [i, t] of [tree ? front(TREE(name), 'F la', PY) : front(LETTER(name), ''), mats[1].map || (tree ? tex(paper(true, PY)[0]) : back())].entries()) { if (mats[i].map !== t) mats[i].map?.dispose(); mats[i].map = t; mats[i].needsUpdate = true; t.anisotropy = 8; renderer.initTexture(t); } Object.assign(st, { step: 0, t: 0, take: 0, flip: 0, grab: 0, away: 0, put: 0, open: 0, on: true }); root.visible = held.visible = true; over.visible = key.visible = !tree; if (door) door.rotation.y = 0; if (lamp) lamp.visible = true; },
@@ -85,7 +90,7 @@ export function createNote({ scene, house, door, lock, lamp, mount, renderer }) 
     get ready() { return st.t >= WAIT[st.step]; },
     // Dónde va la muñeca izquierda y cuánto manda: sostiene la hoja y después lleva la llave
     hand(out) {
-      if (!st.on || !st.step) return 0; if (tree && st.step > 1 && st.away >= 1) return 0; if (!tree && st.step > 3) { out.copy(grab); return smooth(0, 0.22, st.put) * (1 - smooth(3, 3.5, st.t)); } // la cabeza de la llave: la muñeca sale de ahí
+      if (!st.on || !st.step) return 0; if (tree && st.step > 1 && st.away >= 1) return 0; if (!tree && st.step > 3) { out.copy(grab); return smooth(0, 0.22, st.put) * (1 - smooth(0.085, 0.2, st.open)); } // la cabeza de la llave: la muñeca sale de ahí
       out.set(-W * 0.36, -H * 0.5 - 0.075, 0).applyQuaternion(eq).add(root.position).addScaledVector(A.set(0, 0, -1).applyQuaternion(eq), 0.012); return smooth(0.1, 0.55, st.take) * (1 - smooth(0.3, 0.9, st.away));
     },
     // cuánto hay que bajar la linterna para poder leer
@@ -93,7 +98,7 @@ export function createNote({ scene, house, door, lock, lamp, mount, renderer }) 
     update(dt, camera, torch, lamp) {
       if (!st.on) return; st.t += dt; const { step } = st;
       st.take = ease(st.take, step > 0 ? 1 : 0, dt, 1.15); st.flip = ease(st.flip, step > 1 && !tree ? 1 : 0, dt, 1.25); if (tree) { if (step > 1) st.away = ease(st.away, 1, dt, 1.5); } else if (step > 2) { st.grab = ease(st.grab, 1, dt, 1.3); if (st.t > 2.3 || step > 3) st.away = ease(st.away, 1, dt, 1.3); }
-      if (step > 3 && !tree) { st.put = ease(st.put, 1, dt, 1); if (st.t > 2.7) st.open = ease(st.open, 1, dt, 0.3); }
+      if (step > 3 && !tree) { st.put = ease(st.put, 1, dt, 1); if (st.t > 3) st.open = ease(st.open, 1, dt, 0.3); }
       const k = smooth(0, 1, st.take), f = smooth(0, 1, st.flip), away = smooth(0, 1, st.away), wide = Math.tan((camera.fov * Math.PI) / 360), far = 0.188 / wide;
       camera.getWorldPosition(eye); camera.getWorldQuaternion(eq);
       mount(P, Q, inHouse); A.set(-0.02 - 0.1 * away, -0.012 - 0.5 * away, -far).applyQuaternion(eq).add(eye); qa.copy(eq).multiply(qb.setFromEuler(e.set(-0.06 - away * 0.7 + 0.012 * Math.sin(st.t * 1.3), Math.PI * f + 0.05 * Math.sin(st.t * 0.9), 0.012 * Math.sin(st.t * 0.7)))); 
@@ -108,12 +113,14 @@ export function createNote({ scene, house, door, lock, lamp, mount, renderer }) 
       const g = smooth(0, 1, st.grab); over.visible = st.grab < 0.12;
       // La saca de la cinta y la junta con el pulgar, abajo a la izquierda de la hoja. Baja con ella
       if (g > 0) { B.set(-W * 0.33, -H * 0.4, 0.007).applyQuaternion(eq).add(root.position).addScaledVector(A.set(0, 0.03, 0.035).applyQuaternion(eq), Math.sin(Math.PI * g)); qa.copy(eq).multiply(qb.setFromEuler(e.set(0.1, 0.25, -0.5))); KP.lerp(B, g); KQ.slerp(qa, g); }
-      // A la cerradura con el paletón para abajo, dos medias vueltas con la muñeca, y sale con la mano
-      if (step > 3) { const back = smooth(2.45, 3.1, st.t), go = smooth(0, 0.9, st.put) * (1 - back), out = 0.05 * (1 - smooth(0.8, 1, st.put)) + 0.055 * smooth(2.25, 2.5, st.t), turn = 1.2 * smooth(1.15, 1.5, st.t) + 0.85 * smooth(1.8, 2.15, st.t) - 1.5 * back;
-        inHouse(P, lock.x, lock.y, lock.z + 0.022 + out, Q); Q.multiply(qb.setFromAxisAngle(B.set(0, 0, 1), turn - Math.PI / 2)).multiply(qb.setFromAxisAngle(B.set(1, 0, 0), Math.PI / 2)); KP.set(-0.2, -0.42, -0.26).applyQuaternion(eq).add(eye).lerp(P, go); KQ.copy(Q);
-        grab.set(0, 0.026, 0).applyQuaternion(KQ).add(KP); gq.copy(KQ).multiply(HOLD); }
-      key.position.copy(KP); key.quaternion.copy(KQ); key.visible = step > 0 && !(step === 3 && away >= 1) && !(step > 3 && st.t > 3.2);
-      door.rotation.y = 1.15 * smooth(0, 1, st.open) ** 1.3;
+      const swing = (o) => 1.15 * (1 - (1 - o) ** 2) * smooth(-0.02, 0.16, o); if (step > 3) door.rotation.y = swing(st.open);
+      // A la cerradura con el paletón para abajo y dos medias vueltas con la muñeca. La llave queda puesta; la mano pasa al picaporte, lo gira y empuja
+      if (step > 3) { const go = smooth(0, 0.9, st.put), out = 0.05 * (1 - smooth(0.8, 1, st.put)), turn = 1.2 * smooth(1.15, 1.5, st.t) + 0.85 * smooth(1.75, 2.1, st.t);
+        inDoor(P, lock.x, lock.y, lock.z + 0.022 + out, Q); Q.multiply(qb.setFromAxisAngle(B.set(0, 0, 1), turn - Math.PI / 2)).multiply(qb.setFromAxisAngle(B.set(1, 0, 0), Math.PI / 2)); KP.set(-0.2, -0.42, -0.26).applyQuaternion(eq).add(eye).lerp(P, go); KQ.copy(Q);
+        grab.set(0, 0.026, 0).applyQuaternion(KQ).add(KP); gq.copy(KQ).multiply(HOLD); gp.copy(PINCH);
+        const h = smooth(2.2, 2.68, st.t); if (h > 0) { door.rotation.y = swing(Math.min(st.open, 0.085)); /* la mano acompaña el empujón y suelta; la puerta sigue sola */ inDoor(knobAt, lock.x, lock.y + 0.135, 0.182 + 0.07 * Math.sin(Math.PI * h), knobQ); knobQ.multiply(qb.setFromAxisAngle(B.set(0, 0, 1), -0.3 - 0.6 * smooth(2.7, 2.98, st.t))).multiply(qb.setFromAxisAngle(B.set(1, 0, 0), Math.PI)); grab.lerp(knobAt, h); gq.slerp(knobQ, h); gp.lerp(PALM, h); door.rotation.y = swing(st.open); door.updateWorldMatrix(false, true); } }
+      key.position.copy(KP); key.quaternion.copy(KQ); key.visible = step > 0 && !(step === 3 && away >= 1);
+      if (step < 4) door.rotation.y = 0;
     },
   };
 }
