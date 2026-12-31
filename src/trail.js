@@ -156,7 +156,7 @@ export function createTrail({ scene, add, lambert, cross, windy, height, roadX, 
       const p = hit(0, 0) || new THREE.Vector3(x, height(x, LOG) + 0.6, LOG + 0.5), a = hit(-0.09, 0), b = hit(0.09, 0), c = hit(0, 0.1), d = hit(0, -0.1), n = new THREE.Vector3(0, 0, 1);
       if (a && b && c && d) { n.crossVectors(b.clone().sub(a), c.clone().sub(d)).normalize(); p.z = Math.max(p.z, (a.z + b.z) / 2, (c.z + d.z) / 2); } return { p, n };
     },
-    group: all, snag: all.userData.snag, sheen: sheen.value, spot: (x, z) => at(x, z),
+    group: all, trunks, snag: all.userData.snag, sheen: sheen.value, spot: (x, z) => at(x, z),
     ground: (x, z) => (onDeck(z) && Math.abs(x - roadX(z)) < 1.6 ? deckY(z) + 0.02 : null),
     wood: (z) => onDeck(z), hammock,
     inside(p) { if (Math.abs(p.z - CREEK) < 6.2) { const m = Math.abs(p.z - CREEK) < 5.4 ? 0.85 : 1.5, x = roadX(p.z); p.x = Math.min(x + m, Math.max(x - m, p.x)); } },

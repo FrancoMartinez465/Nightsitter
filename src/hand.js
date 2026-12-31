@@ -73,7 +73,7 @@ export function surface({ field, rough = field, paint, lo, hi, step, B = 5 }) {
 
 const cache = {}, once = (key, f) => (cache[key] ??= f());
 // Pellizco para la llave: puño a medio cerrar y el pulgar estirado contra el costado del índice. PINCH es dónde queda la cabeza de la llave
-export const PINCH = V(0.0385, -0.098, 0.021);
+export const PINCH = V(0.0385, -0.098, 0.021), PALM = V(0.006, -0.088, 0.043); // PALM: el centro de un picaporte agarrado con la mano suelta
 export function pinchGeometry(size = 1) {
   return once('pinch', () => {
     const q = new THREE.Quaternion(), fingers = [], backs = [], axis = V(-1, 0, 0); [[0.0275, 0.04, 0.78], [0.0098, 0.044, 0.86], [-0.0092, 0.041, 0.92], [-0.0268, 0.032, 0.96]].forEach(([x, l, c], i) => { const p = V(x, -0.088 + [0.001, -0.002, 0.001, 0.007][i], 0), d = V(x * 0.5, -1, 0).normalize(), out = [p.clone()], b = [d.clone().cross(axis).multiplyScalar(-1).normalize()]; [l, l * 0.62, l * 0.46].forEach((s, j) => { d.applyQuaternion(q.setFromAxisAngle(axis, c * [1.35, 1.55, 0.9][j])); out.push(p.addScaledVector(d, s).clone()); b.push(d.clone().cross(axis).multiplyScalar(-1).normalize()); }); fingers.push(out); backs.push(b); });

@@ -107,11 +107,17 @@ export function createInterior({ renderer, onStep, body }) {
   }
 
   let w0 = null; const flick = (t) => 0.86 + 0.09 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 15.7 + 1) * Math.sin(t * 3.3);
+  function shine(dt, t, reduced) {
+    for (const l of pool) { const id = l.userData.id; if (!id) continue; l.userData.k = Math.min(1, l.userData.k + dt * 2.2); const k = id === 'fire' || id === 'boiler' ? (reduced ? 1 : flick(t + (id === 'boiler') * 7)) : id === 'bulb' ? (reduced ? 1 : 0.96 + 0.04 * Math.sin(t * 13) * Math.sin(t * 2.3) - (Math.sin(t * 0.73) > 0.985 ? 0.55 : 0)) : 1; l.intensity = L[id].i * k * smooth(0, 1, l.userData.k) * (id === 'fire' ? 0.85 + 0.4 * chores.fire : 1); }
+    hemi.intensity = level() === 'cellar' ? 1.1 : level() === 'upper' ? 2.3 : 1.9; flame.uniforms.t.value = reduced ? 1 : t; if (!reduced) for (const m of [M.ember, M.emberGlass]) m.color.copy(m.userData.glow).multiplyScalar(0.7 + 0.35 * flick(t * 0.6));
+  }
   return {
     scene, camera, walker, doors, kids, chores, use, aimed, get reading() { return !!holding; }, get dining() { return dining; }, get level() { return level(); }, M, pool,
     // La cena: los tres sentados. Al terminar, cada chico vuelve a lo suyo
     dine(on) { dining = on; walker.release(); const p = walker.p, s = chores.seat; if (on) { kids[0].sit([3.47, 0.5, -2.72], 0); kids[1].sit([4.37, 0.45, -2.72], 0); p.y = 0; walker.reset(s.x + 0.1, s.z + 0.42, -0.35); p.pitch = -0.12; } else { for (const k of kids) k.sit(); walker.reset(2.55, -0.75, -2.3); chores.ate(); } stir = 2; },
-    start() { holding = null; dining = false; for (const o of Object.values(sheets)) o.held = 0; for (const k of kids) k.sit(); chores.reset(); now = null; for (const d of doors) { d.open = d.to = 0; d.root.rotation.y = d.base; } walker.p.y = 0; walker.reset(0.05, -0.75, 0); move(wanted()); for (const l of pool) if (l.userData.id) l.userData.k = 1; },
+    start() { holding = null; dining = false; for (const o of Object.values(sheets)) o.held = 0; for (const k of kids) k.sit(); chores.reset(); now = null; for (const d of doors) { d.open = d.to = 0; d.root.rotation.y = d.base; } walker.p.y = 0; walker.reset(0.05, -0.75, 0); move(wanted()); for (const l of pool) if (l.userData.id) { l.userData.k = 1; l.shadow.needsUpdate = true; } front.root.visible = true; },
+    // La entrada vista desde el porche, mientras se abre la puerta. La hoja es la de afuera
+    glimpse(dt, t, reduced) { front.root.visible = false; torch.intensity = halo.intensity = 0; outside.update(reduced ? 1 : t, 0); for (const k of kids) k.move(dt, reduced ? 1 : t, walker.p); shine(dt, t, reduced); },
     // Los programas de la placa se arman en segundo plano, con la pantalla en negro
     ready: () => renderer.compileAsync(scene, camera).catch(() => {}),
     // Para probar y sacar capturas
@@ -127,8 +133,7 @@ export function createInterior({ renderer, onStep, body }) {
       chores.update(dt, t, walker.p, reduced); if (stir > 0) { stir--; for (const l of pool) if (l.userData.id) l.shadow.needsUpdate = true; }
       { const k = 0.8 + 0.42 * chores.fire; if (fire.userData.k !== k) { fire.userData.k = k; for (const m of fire.children) { const h = m.geometry.parameters.height; m.userData.y ??= m.position.y; m.scale.setScalar(k); m.position.y = m.userData.y + (h * (k - 1)) / 2; } } }
       if (swing) for (const l of pool) if (l.userData.id && doors.some((d) => d.open !== d.to || d.open === d.to) && l.position.distanceTo(walker.p.x === undefined ? l.position : v.set(walker.p.x, walker.p.y + 1, walker.p.z)) < 5) l.shadow.needsUpdate = true;
-      for (const l of pool) { const id = l.userData.id; if (!id) continue; l.userData.k = Math.min(1, l.userData.k + dt * 2.2); const k = id === 'fire' || id === 'boiler' ? (reduced ? 1 : flick(t + (id === 'boiler') * 7)) : id === 'bulb' ? (reduced ? 1 : 0.96 + 0.04 * Math.sin(t * 13) * Math.sin(t * 2.3) - (Math.sin(t * 0.73) > 0.985 ? 0.55 : 0)) : 1; l.intensity = L[id].i * k * smooth(0, 1, l.userData.k) * (id === 'fire' ? 0.85 + 0.4 * chores.fire : 1); }
-      hemi.intensity = level() === 'cellar' ? 1.1 : level() === 'upper' ? 2.3 : 1.9; flame.uniforms.t.value = reduced ? 1 : t; if (!reduced) for (const m of [M.ember, M.emberGlass]) m.color.copy(m.userData.glow).multiplyScalar(0.7 + 0.35 * flick(t * 0.6));
+      shine(dt, t, reduced);
       body(camera, walker.p, t, dt, torch, halo);
       // La lista y el recetario: de su lugar a la mano
       camera.updateMatrixWorld(); for (const [id, o] of Object.entries(sheets)) { o.held += ((holding === id ? 1 : 0) - o.held) * (1 - Math.exp(-dt * 7)); if (o.held < 0.002) o.held = 0; const k = o.held; o.m.material = k > 0.3 ? o.read : o.lit; v.set(0, -0.005, -o.far / Math.tan((camera.fov * Math.PI) / 360) * 0.62).applyQuaternion(camera.quaternion).add(camera.position); o.m.position.lerpVectors(o.at, v, k); o.m.quaternion.slerpQuaternions(o.q, q0.copy(camera.quaternion), k); }

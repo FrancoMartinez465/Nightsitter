@@ -1,5 +1,5 @@
-// Todo el sonido se genera por código, menos las voces.
-let ctx, master, crickets, windGain, engine, level = 0.7;
+// Las voces y los sonidos del camino son grabaciones (voces/ y sonidos/). El resto se genera por código.
+let ctx, master, woods, crickets, windGain, engine, level = 0.7;
 
 function noise(seconds) {
   const b = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate), d = b.getChannelData(0);
@@ -13,8 +13,13 @@ export function startAudio(volume) {
   ctx.resume?.();
   master = ctx.createGain();
   master.gain.value = 0;
-  master.connect(ctx.destination);
+  // Tope: los golpes fuertes se aprietan en vez de distorsionar. La ganancia del final descuenta lo que el compresor sube solo
+  { const top = ctx.createDynamicsCompressor(), trim = ctx.createGain(); top.threshold.value = -3; top.knee.value = 0; top.ratio.value = 20; top.attack.value = 0.001; top.release.value = 0.12; trim.gain.value = 10 ** (-0.6 * 2.85 / 20); master.connect(top).connect(trim).connect(ctx.destination); }
   setVolume(volume, 3);
+
+  // El eco del monte: lo que rebota en los troncos llega un poco después, desparejo y opaco
+  { const len = 1.7 * ctx.sampleRate, b = ctx.createBuffer(2, len, ctx.sampleRate), back = ctx.createDelay(0.2), out = ctx.createGain(); woods = ctx.createConvolver(); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let v = 0; for (let i = 0; i < len; i++) { const t = i / len; v += (Math.random() * 2 - 1 - v) * (0.34 - 0.24 * t); d[i] = v * Math.exp(-5.5 * t); } } woods.buffer = b; back.delayTime.value = 0.05; out.gain.value = 0.8; woods.connect(back).connect(out).connect(master); }
+  for (const url of Object.values(SOUNDS)) clipLength(url);
 
   // Viento: ruido filtrado que sube y baja despacio
   const wind = ctx.createBufferSource(), low = ctx.createBiquadFilter(), wg = ctx.createGain();
@@ -77,26 +82,23 @@ export function howl() {
 }
 
 export const knock = () => hit(210 + Math.random() * 40, 0.12, 0.7, 5);
-export const step = (force, onWood) => (onWood ? hit(130, 0.13, 0.9 * force, 3) : (hit(480 + Math.random() * 260, 0.11, 0.42 * force, 0.8), hit(1500, 0.07, 0.16 * force, 0.7, 0.035)));
+
+/* Sonidos grabados. gain: volumen; rate: más grave o más agudo; cut: qué tan opaco llega; wet: cuánto rebota en el monte */
+const SOUNDS = import.meta.glob('./sonidos/*.mp3', { eager: true, query: '?url', import: 'default' });
+function sample(name, { gain = 1, rate = 1, pan = 0, cut = 0, wet = 0 } = {}) {
+  const b = ctx && clips.get(SOUNDS[`./sonidos/${name}.mp3`]); if (!b) return null;
+  const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), w = ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain; p.pan.value = Math.max(-1, Math.min(1, pan)); w.gain.value = wet;
+  if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; s.connect(f).connect(g); } else s.connect(g);
+  g.connect(p).connect(master); if (wet) p.connect(w).connect(woods); s.start(); return { s, g, p };
+}
+// Varias tomas del mismo sonido, sin repetir la última
+const lastTake = {}; function pick(name, from, to) { let n; do n = from + Math.floor(Math.random() * (to - from + 1)); while (to > from && n === lastTake[name]); lastTake[name] = n; return `${name}-${n}`; }
+// Pasos: tierra, corrida o madera; un pie cae apenas a cada lado
+let foot = 1;
+export function step(force, onWood) { foot = -foot; const run = force >= 1; sample(onWood ? pick('madera', 1, 6) : run ? pick('correr', 1, 8) : pick('tierra', 1, 6), { gain: (run ? 0.5 : 0.66) * force * (0.88 + Math.random() * 0.24), rate: (onWood && run ? 1.06 : 0.97) + Math.random() * 0.08, pan: foot * 0.09, cut: 2600 + 7000 * Math.min(1, force) }); }
 export const click = () => { hit(2600, 0.03, 0.5, 2); hit(1500, 0.04, 0.35, 2, 0.05); };
-// Un eslabón contra otro: parciales metálicos desafinados que se apagan rápido
-function clink(when, gain, out, base = 1500 + Math.random() * 1300) {
-  const t = ctx.currentTime + when; [[1, 1, 0.3], [1.74, 0.75, 0.21], [2.63, 0.5, 0.14], [3.91, 0.3, 0.09]].forEach(([m, k, l]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = base * m * (0.985 + Math.random() * 0.03); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * k, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + l); o.connect(g).connect(out); o.start(t); o.stop(t + l + 0.02); });
-}
-// Salida con lugar: un costado, más opaca cuanto más lejos, y un eco corto del monte
-function place(pan, cutoff, wet, seconds) {
-  const f = ctx.createBiquadFilter(), p = ctx.createStereoPanner(), e = ctx.createDelay(1), b = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = cutoff; p.pan.value = Math.max(-1, Math.min(1, pan)); e.delayTime.value = 0.19; b.gain.value = wet; f.connect(p).connect(master); p.connect(e).connect(b); b.connect(e); b.connect(master); setTimeout(() => { b.disconnect(); e.disconnect(); p.disconnect(); }, seconds * 1000); return f;
-}
-export function chains() { // alguien arrastra una cadena, lejos
-  if (!ctx) return; const out = place(Math.random() < 0.5 ? -0.7 : 0.7, 4200, 0.4, 7); let t = 0.05;
-  for (let k = 0; k < 3; k++) { for (let i = 0, n = 5 + Math.floor(Math.random() * 4); i < n; i++) { clink(t, 0.11 * (0.5 + Math.random() * 0.6), out); t += 0.045 + Math.random() * 0.09; } t += 0.35 + Math.random() * 0.4; }
-}
-// La hamaca: rechina en cada punta del vaivén y la cadena se acomoda. near: 0 lejos, 1 al lado
-export function swing(near, pan, back) {
-  if (!ctx || near <= 0) return; const v = near ** 1.5, out = place(pan, 1300 + 6500 * near, 0.28, 4), t = ctx.currentTime + 0.01, len = back ? 0.5 : 0.62, b = (back ? 560 : 690) * (0.97 + Math.random() * 0.06);
-  for (const [m, k] of [[1, 1], [2.02, 0.55], [3.05, 0.3]]) { const o = ctx.createOscillator(), g = ctx.createGain(), w = ctx.createOscillator(), d = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(b * m * 0.86, t); o.frequency.linearRampToValueAtTime(b * m * 1.08, t + len * 0.55); o.frequency.linearRampToValueAtTime(b * m * 0.94, t + len); w.type = 'sawtooth'; w.frequency.value = 31 + Math.random() * 12; d.gain.value = b * m * 0.022; w.connect(d).connect(o.frequency); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26 * v * k, t + len * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); w.start(t); o.stop(t + len + 0.02); w.stop(t + len + 0.02); }
-  for (let i = 0, n = 3 + Math.floor(Math.random() * 3); i < n; i++) clink(len * 0.5 + i * 0.06 + Math.random() * 0.05, 0.2 * v * (0.5 + Math.random() * 0.6), out);
-}
+// La hamaca: chirrido largo de ida y corto de vuelta. near: 0 lejos, 1 al lado; de lejos llega opaca y con más monte
+export function swing(near, pan, back) { if (near > 0) sample(back ? pick('hamaca', 5, 7) : pick('hamaca', 1, 4), { gain: 1.2 * near ** 1.5, rate: 0.9 + Math.random() * 0.05, pan, cut: 1800 + 7500 * near, wet: 0.5 - 0.3 * near }); }
 
 // Silbido humano, lejos y atrás: tres notas
 export function whistle(pan = 0) {
@@ -156,34 +158,35 @@ export function heart(n) { if (ctx) for (let i = 0; i < n; i++) thump(ctx.curren
 export function creak() { // una rama con peso que se queja
   if (!ctx) return; for (let k = 0; k < 3; k++) { const t = ctx.currentTime + k * 1.05, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(), l = 0.6 + Math.random() * 0.4; o.type = 'sawtooth'; o.frequency.setValueAtTime(48 + k * 7, t); for (let i = 1; i <= 9; i++) o.frequency.linearRampToValueAtTime(44 + Math.random() * 46, t + (l * i) / 9); f.type = 'bandpass'; f.frequency.value = 780 + k * 130; f.Q.value = 5; p.pan.value = -0.3; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.12); g.gain.linearRampToValueAtTime(0, t + l); o.connect(f).connect(g).connect(p).connect(master); o.start(t); o.stop(t + l); }
 }
-export function rush() { // alguien cruza corriendo entre las hojas
-  if (!ctx) return; for (let i = 0; i < 9; i++) { hit(420 + Math.random() * 300, 0.13, 0.75 * Math.sin(((i + 1) / 10) * Math.PI), 0.8, i * 0.27, -0.8 + i * 0.2); hit(1700, 0.09, 0.3, 0.7, i * 0.27 + 0.04, -0.8 + i * 0.2); }
+// Alguien cruza corriendo: primero se oyen las pisadas que vienen, y el susto cae recién cuando entra en cuadro (seen).
+// Se llama en cada cuadro con dónde está respecto del jugador; null cuando ya no está
+let runner = null;
+export function chase(at) {
+  if (!ctx) return; const t = ctx.currentTime;
+  if (!at) { if (runner) { runner.voice?.g.gain.setTargetAtTime(0, t, 0.25); runner.voice?.s.stop(t + 1.5); runner = null; } return; }
+  const near = 1 / (1 + (Math.max(0, at.far - 5) / 11) ** 2);
+  runner ??= { next: 0 }; if (at.seen && !runner.seen) { runner.seen = true; runner.voice = sample('bicho-pasa', { gain: 0, pan: at.pan, wet: 0.5 }); sample('bicho-aparece', { gain: 0.95, pan: at.pan * 0.4, wet: 0.3 }); thump(t, 0.8); }
+  runner.voice?.g.gain.setTargetAtTime(1.5 * near, t, 0.08); runner.voice?.p.pan.setTargetAtTime(at.pan, t, 0.04);
+  if (t < runner.next) return; runner.next = t + Math.PI / 12; // un pie cada 0,26 s, igual que las piernas
+  sample(pick('correr', 1, 8), { gain: 1.25 * near, rate: 0.78 + Math.random() * 0.08, pan: at.pan, wet: 0.35 }); sample(pick('tierra', 1, 6), { gain: 0.8 * near, rate: 1.15 + Math.random() * 0.2, pan: at.pan, wet: 0.25 });
+  if (Math.random() < 0.35) twig(at.pan);
 }
-// La rama: el quiebre arriba, el aire mientras baja y el golpe contra el piso, que retumba en el monte
-export function crack() { if (!ctx) return; for (const [at, f, k] of [[0, 1900, 1.5], [0.05, 900, 1.6], [0.13, 2600, 0.9], [0.21, 1300, 1.2], [0.42, 700, 0.7]]) hit(f, 0.09, k, 1.1, at, 0.1); for (let i = 0; i < 7; i++) hit(1500 + Math.random() * 2200, 0.05, 0.5, 2, 0.45 + i * 0.09 + Math.random() * 0.05, R2()); }
-export function crash() {
-  if (!ctx) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.3); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.7, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.65); o.connect(g).connect(master); o.start(t); o.stop(t + 0.7);
-  hit(260, 0.35, 2.6, 0.7); hit(1100, 0.22, 2.2, 0.5); hit(3200, 0.12, 1.3, 0.6); for (let i = 0; i < 12; i++) hit(900 + Math.random() * 2600, 0.06, 0.9 * Math.exp(-i * 0.2), 1.5, 0.05 + i * 0.055 + Math.random() * 0.04, R2()); for (const [d, k] of [[0.24, 0.6], [0.47, 0.34], [0.8, 0.18]]) hit(210, 0.5, k, 0.8, d, R2()); hit(2300, 1.3, 0.22, 0.5, 0.2);
-}
+// La rama: el quiebre arriba y el aire mientras baja (1,55 s, lo mismo que tarda en caer), y el golpe contra el piso, que retumba en el monte
+export function crack() { sample('rama-quiebre', { pan: 0.1, wet: 0.45 }); }
+export function crash() { sample('rama-golpe', { gain: 1.05, wet: 0.5 }); }
 const R2 = () => Math.random() * 1.2 - 0.6;
 export function twig(pan = 0) { hit(1700, 0.06, 0.7, 1.4, 0, pan); hit(800, 0.08, 0.5, 1.2, 0.04, pan); }
-export function flock() { // aleteo desparejo y graznidos
-  if (!ctx) return; hit(700, 0.3, 0.9, 0.6, 0, 0.5); for (let b = 0; b < 9; b++) { const beat = 0.055 + Math.random() * 0.03, s = Math.random() * 0.3, pan = 0.6 - Math.random() * 1.1; for (let i = 0; i < 22; i++) hit(520 + Math.random() * 380, 0.045, 0.34 * Math.exp(-i * 0.09), 1, s + i * beat, pan); }
-  for (let i = 0; i < 6; i++) { const t = ctx.currentTime + 0.15 + i * 0.27 + Math.random() * 0.15, l = 0.2 + Math.random() * 0.1, o = ctx.createOscillator(), m = ctx.createOscillator(), d = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(), b = 430 + Math.random() * 130; o.type = 'sawtooth'; o.frequency.setValueAtTime(b * 1.15, t); o.frequency.linearRampToValueAtTime(b * 0.8, t + l); m.type = 'square'; m.frequency.value = 62 + Math.random() * 20; d.gain.value = 95; m.connect(d).connect(o.frequency); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.1; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2 * Math.exp(-i * 0.2), t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + l); p.pan.value = R2(); o.connect(f).connect(g).connect(p).connect(master); for (const n of [o, m]) { n.start(t); n.stop(t + l + 0.05); } }
-}
+export function flock() { sample('pajaros', { gain: 0.9, wet: 0.35 }); } // aletazos que cruzan de derecha a izquierda y graznidos
 // La nota y la llave
 export function rustle(k = 1) { for (let i = 0; i < 9; i++) hit(2600 + Math.random() * 3200, 0.05 + Math.random() * 0.06, 0.32 * k * Math.sin(((i + 1) / 10) * Math.PI), 0.9, i * 0.045 + Math.random() * 0.03, -0.1); }
-export function rip() { for (let i = 0; i < 16; i++) hit(1900 + i * 170, 0.035, 0.34, 1.6, i * 0.017, 0.1); jingle(0.3); }
-export function jingle(when = 0) { if (!ctx) return; for (let i = 0; i < 5; i++) { const t = ctx.currentTime + when + i * 0.07 + Math.random() * 0.04; for (const f of [3150, 4720, 6890]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (1 + Math.random() * 0.03); g.gain.setValueAtTime(0.028 * Math.exp(-i * 0.35), t); g.gain.exponentialRampToValueAtTime(0.0002, t + 0.22); o.connect(g).connect(master); o.start(t); o.stop(t + 0.25); } } }
+export function rip() { for (let i = 0; i < 16; i++) hit(1900 + i * 170, 0.035, 0.34, 1.6, i * 0.017, 0.1); }
+export function jingle() { sample('llave', { gain: 0.8, rate: 0.97 + Math.random() * 0.06 }); } // una llave sola, sin llavero: no tiene que sonar a cadena
 export function bolt(when = 0) { hit(2300, 0.03, 0.7, 3, when); hit(900, 0.05, 0.8, 3, when + 0.12); hit(240, 0.12, 1.5, 3, when + 0.3); hit(1700, 0.04, 0.6, 3, when + 0.31); }
 export function hinge() { // la puerta se abre despacio y se queja
   if (!ctx) return; for (const [at, len, base] of [[0, 1.3, 210], [1.45, 1.7, 165]]) { const t = ctx.currentTime + at, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(base, t); for (let i = 1; i <= 14; i++) o.frequency.linearRampToValueAtTime(base * (0.8 + Math.random() * 0.55), t + (len * i) / 14); f.type = 'bandpass'; f.frequency.value = 1250; f.Q.value = 3.5; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.2); g.gain.linearRampToValueAtTime(0.09, t + len * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + len); o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + len); }
 }
 export function knocks() { [[0, 0.3, -0.8], [1.5, 0.65, 0.7], [2.9, 1.3, -0.25]].forEach(([at, k, pan]) => { for (let i = 0; i < 3; i++) { hit(230, 0.13, k, 5, at + i * 0.23, pan); hit(120, 0.16, k * 0.8, 3, at + i * 0.23, pan); hit(210, 0.3, k * 0.2, 2, at + i * 0.23 + 0.2, -pan); } }); }
-export function sting() { // cuerdas desafinadas y un golpe grave
-  if (!ctx) return; const t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.5; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3, t + 0.03); g.gain.setValueAtTime(0.3, t + 0.55); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.9);
-  for (const h of [622, 659, 698, 932, 988, 1319]) { const o = ctx.createOscillator(), v = ctx.createOscillator(), d = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(h * 0.94, t); o.frequency.linearRampToValueAtTime(h * 1.03, t + 0.9); v.frequency.value = 8 + Math.random() * 5; d.gain.value = h * 0.018; v.connect(d).connect(o.frequency); o.connect(f); for (const n of [o, v]) { n.start(t); n.stop(t + 2); } } f.connect(g).connect(master); thump(t, 1.1); hit(90, 0.8, 1.6, 1);
-}
+export function sting() { if (ctx) thump(ctx.currentTime, 0.9); sample('susto', { wet: 0.25 }); } // el golpe, las cuerdas y el grito de ella
 // La voz de mamá diciendo "ma, abrime", pero más grave y desde el monte: es el final de la línea 41
 export async function mimic(url) {
   if (!ctx || !(await clipLength(url))) return; const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(), wet = ctx.createGain(); s.buffer = clips.get(url); s.playbackRate.value = 0.76; f.type = 'lowpass'; f.frequency.value = 1500; g.gain.value = 1.25; p.pan.value = 0.65; wet.gain.value = 0.5; s.connect(f).connect(g).connect(p).connect(master); g.connect(wet);
