@@ -38,6 +38,7 @@ export function createBeats({ stage, audio, talk, caption, light }) {
     tick(dt) {
       clock += dt; const p = stage.walker.p, v = Math.hypot(p.vx, p.vz);
       const now = tasks.filter((t) => t.at <= clock); tasks = tasks.filter((t) => t.at > clock); for (const t of now.sort((a, b) => a.at - b.at)) t.fn();
+      if (stage.indoors) return speak(); // el camino quedó afuera
       if (clock >= free) for (const b of LIST) {
         if (done.has(b.id)) continue; if (p.z < b.end) { done.add(b.id); if (b.id === 'hush') hush(true); continue; }
         if (p.z > b.z + (b.lead || 0) * Math.max(0, v - 1.9)) continue;

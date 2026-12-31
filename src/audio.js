@@ -208,3 +208,9 @@ export function say(url, phone, from = 0, cut = 0) {
   if (cut) badSignal(cut, s.buffer.duration - from, { gate, out: first || g, buffer: s.buffer, from });
 }
 export function hushVoice() { try { speaking?.stop(); } catch { /* ya terminó */ } speaking = null; for (const n of staticNodes) try { n.stop(); } catch { /* ya terminó */ } staticNodes = []; }
+
+/* Adentro de la casa: el viento queda del otro lado de la pared y se oye el reloj */
+let ticking = 0;
+export function indoors(on) { if (!ctx) return; windGain.gain.setTargetAtTime(on ? 0.045 : 0.16, ctx.currentTime, 0.8); clearInterval(ticking); if (on) { let n = 0; ticking = setInterval(() => { if (!document.hidden) hit(n++ % 2 ? 2100 : 2500, 0.02, 0.05, 6, 0, 0.3); }, 1000); } }
+export function creakDoor() { if (!ctx) return; const t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), b = 190 + Math.random() * 90; o.type = 'sawtooth'; o.frequency.setValueAtTime(b, t); for (let i = 1; i <= 9; i++) o.frequency.linearRampToValueAtTime(b * (0.8 + Math.random() * 0.5), t + i * 0.09); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 3; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.1); g.gain.linearRampToValueAtTime(0, t + 0.85); o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.9); }
+export function shut() { hit(120, 0.16, 1.1, 1.6); hit(900, 0.05, 0.4, 2, 0.02); }

@@ -35,7 +35,7 @@ export function createBloom(renderer, draw) {
 // Sale de la profundidad: por cada punto se mira alrededor cuánto lo tapan sus vecinos.
 export function createContact(draw) {
   const opt = { depthBuffer: false, format: THREE.RedFormat }, raw = new THREE.WebGLRenderTarget(4, 4, opt), out = new THREE.WebGLRenderTarget(4, 4, opt), mat = (uniforms, fragmentShader, defines = {}) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms, defines, vertexShader: VS, fragmentShader });
-  const shared = { depth: { value: null }, inv: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, zoom: { value: 1 }, aspect: { value: 1 } }, POS = 'uniform sampler2D depth;uniform mat4 inv;uniform vec2 px;varying vec2 u;vec3 at(vec2 p){vec4 q=inv*vec4(p*2.-1.,texture2D(depth,p).r*2.-1.,1.);return q.xyz/q.w;}';
+  const shared = { depth: { value: null }, inv: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, zoom: { value: 1 }, aspect: { value: 1 } }, POS = 'uniform sampler2D depth;uniform mat4 inv;uniform vec2 px;varying vec2 u;vec3 at(vec2 p){vec2 s=vec2(textureSize(depth,0));p=(floor(p*s+.01)+.5)/s;/* justo al centro del punto: si no, las paredes planas salen rayadas */vec4 q=inv*vec4(p*2.-1.,texture2D(depth,p).r*2.-1.,1.);return q.xyz/q.w;}';
   const look = mat(shared, `${POS}uniform float zoom,aspect;
     void main(){if(texture2D(depth,u).r>.99999){gl_FragColor=vec4(1.);return;}vec3 p=at(u),r=at(u+vec2(px.x,0.)),l=at(u-vec2(px.x,0.)),t=at(u+vec2(0.,px.y)),b=at(u-vec2(0.,px.y));
     vec3 dx=abs(r.z-p.z)<abs(p.z-l.z)?r-p:p-l,dy=abs(t.z-p.z)<abs(p.z-b.z)?t-p:p-b,n=normalize(cross(dx,dy));
