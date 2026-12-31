@@ -101,14 +101,21 @@ export function handGeometry(curl, side = 1, size = 1, thumb = curl, long = 1) {
 
 /* Mano cerrada sobre el aro de un volante. T sigue el aro hacia arriba, N sale del centro y A mira al conductor.
    elbow es hacia dónde sale el antebrazo, en esos mismos ejes. Devuelve la malla con la muñeca en el origen y dónde va esa muñeca respecto del aro. */
-export function gripGeometry(T, N, A, rim, radius, size = 1, elbow = null) {
+export function gripGeometry(T, N, A, rim, radius, size = 1, elbow = null, open = 0) {
   const r = rim / size, big = radius / size, sag = (t) => (-t * t) / (2 * big), wrist = V(-0.038, 0.049, 0.079);
-  const g = once(`aro ${r.toFixed(4)} ${elbow}`, () => {
+  const g = once(`aro ${r.toFixed(4)} ${elbow} ${open}`, () => {
     const o = r - 0.0155, fingers = [], backs = [], ring = (t, n, a) => { const l = Math.hypot(n, a); return V(t, (n * (l + o)) / l + sag(t), (a * (l + o)) / l); };
-    [[0.0315, 1], [0.0108, 1.03], [-0.0098, 1], [-0.0285, 0.9]].forEach(([t, s], i) => { const c = [ring(t, 0.0345, 0.013), ring(t - 0.001, 0.0142 * s, -0.0262 * s), ring(t - 0.003, -0.0115 * s, -0.0232), ring(t - 0.005, mix(-0.0195, -0.0238, (s - 0.9) * 10), -0.0088)]; if (i === 3) c[1].z += 0.001; fingers.push(c); backs.push(c.map((p) => V(0, p.y - sag(t), p.z).normalize())); });
-    const th = [V(-0.02, 0.036, 0.062), ring(0.017, 0.007, 0.0335), ring(0.043, -0.0075, 0.0258), ring(0.0625, -0.0135, 0.0215)]; fingers.push(th); backs.push(th.map((p) => V(0, p.y * 0.4, p.z).normalize()));
+    [[0.0315, 1], [0.0108, 1.03], [-0.0098, 1], [-0.0285, 0.9]].forEach(([t, s], i) => { const c = [ring(t, 0.0345, 0.013), ring(t - 0.001, 0.0142 * s, -0.0262 * s), ring(t - 0.003, -0.0115 * s, -0.0232), ring(t - 0.005, mix(-0.0195, -0.0238, (s - 0.9) * 10), -0.0088)]; if (i === 3) c[1].z += 0.001; if (open) { c[2].lerp(c[1].clone().add(V(-0.002, -0.004, -0.0235)), open); c[3].lerp(c[2].clone().add(V(-0.002, -0.012, -0.0125)), open); } fingers.push(c); backs.push(c.map((p) => V(0, p.y - sag(t), p.z).normalize())); });
+    const th = [V(-0.02, 0.036, 0.062), ring(0.017, 0.007, 0.0335), ring(0.043, -0.0075, 0.0258), ring(0.0625, -0.0135, 0.0215)]; if (open) [[0, 0.004, 0.006], [0, 0.014, 0.012], [0, 0.026, 0.018]].forEach((o, i) => th[i + 1].addScaledVector(V(...o), open)); fingers.push(th); backs.push(th.map((p) => V(0, p.y * 0.4, p.z).normalize()));
     const mid = fingers[1][0].clone().lerp(fingers[2][0], 0.5), arm = wrist.clone().sub(mid).normalize(), across = V(1, 0, 0).addScaledVector(arm, -arm.x).normalize(), back = across.clone().cross(arm).normalize(); if (back.y < 0) back.negate();
-    return sculpt({ fingers, backs, wrist, across, back, arm: arm.clone(), sleeve: elbow ? V(...elbow).normalize() : arm, step: 0.0017 }).translate(-wrist.x, -wrist.y, -wrist.z);
+    const made = sculpt({ fingers, backs, wrist, across, back, arm: arm.clone(), sleeve: elbow ? V(...elbow).normalize() : arm, step: open ? 0.0023 : 0.0017 }).translate(-wrist.x, -wrist.y, -wrist.z); made.userData.frame = [across, arm, back]; return made;
   });
   const m = new THREE.Matrix4().makeBasis(T, N, A), at = wrist.clone().multiplyScalar(size); return { geometry: placed(g, m.clone().scale(V(size, size, size))), at: at.applyMatrix4(m) };
 }
+
+/* La misma mano cerrada, sobre una barra recta (la manija de la heladera), con el origen y los ejes de handGeometry: muñeca en el
+   origen, dedos a -y, palma a +z. BAR pasa de los ejes de la barra (hacia el índice, hacia la palma, hacia el codo) a los de la mano. */
+const RIM = 0.0125, X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), basis = (a, b, c) => new THREE.Matrix4().makeBasis(a, b, c);
+const toHand = (size, open) => { const { geometry, at } = gripGeometry(X, Y, Z, RIM, 1e4, size, null, open), [across, arm, back] = geometry.userData.frame; return [basis(X.clone().negate(), Y, Z.clone().negate()).multiply(basis(across, arm, back).transpose()), at, geometry]; };
+export const barGeometry = (size, open = 0) => { const [m, , g] = toHand(size, open); return placed(g, m); };
+export const barFrame = (size) => { const [m, at] = toHand(size, 0); return { turn: m.transpose(), at }; }; // turn: de los ejes de la mano a los de la barra; at: la muñeca vista desde la barra

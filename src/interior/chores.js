@@ -7,6 +7,7 @@ import { toys } from './toys.js';
 import { createFridge, SHELF } from './fridge.js';
 import { createBuilder } from './build.js';
 import { UP, X1, Z1, HALL } from './plan.js';
+import { barFrame } from '../hand.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), ease = (k) => k * k * (3 - 2 * k), clamp = (k) => Math.min(1, Math.max(0, k)), mix = (a, b, k) => a + (b - a) * k;
 const TABLE = V(3.95, 0.775, -2), SEATS = [{ x: 3.47, z: -2.32, a: PI }, { x: 4.37, z: -2.32, a: PI }, { x: 3.47, z: -1.68, a: 0 }]; // Noah, Emily y vos
@@ -88,7 +89,7 @@ export function createChores({ scene, camera, M, loose, touched }) {
   // Heladera: la mano tira de la manija, la puerta sigue sola, y al rato se cierra
   const FRIDGE = V(X1 - 0.42, 0, -4.62), fridge = (() => { const f = createFridge(M); f.group.position.copy(FRIDGE); f.group.rotation.y = -PI / 2; scene.add(f.group); let a = 0, v = 0, mode = '', t = 0; const stocked = (on) => { if (S?.meat === 'fridge') { tray.visible = on; for (const c of cutlets) c.visible = on; } if (S?.dairy === 'fridge') dairy.visible = milk.visible = on; };
     return { handle: f.handle, group: f.group, get angle() { return a; },
-      pull(x) { if (!a && x > 0) { host.sfx('fridge'); stocked(true); } a = Math.max(a, x); v = 1.7; mode = 'pull'; f.turn(a); touched(FRIDGE); }, swing() { mode = 'swing'; }, shut() { if (a) { mode = 'shut'; v = 0.5; t = 0; } }, reset() { a = v = 0; mode = ''; f.turn(0); },
+      pull(x) { if (!a && x > 0) stocked(true); if (a <= 0.0121 && x > 0.0121) host.sfx('fridge'); a = x; v = 2.2; mode = 'pull'; f.turn(a); touched(FRIDGE); }, swing() { mode = 'swing'; }, shut() { if (a) { mode = 'shut'; v = 0.5; t = 0; } }, reset() { a = v = 0; mode = ''; f.turn(0); }, get open() { return clamp(a / 0.8); },
       tick(dt) { if (mode === 'swing') { v += ((1.72 - a) * 9 - v * 3.4) * dt; a += v * dt; if (Math.abs(1.72 - a) + Math.abs(v) < 0.01) mode = 'open'; } else if (mode === 'shut') { v += dt * 5.2; a -= v * dt; if (a <= 0) { a = 0; if (v > 0.8) { v = -0.35; a = 0.001; host.sfx('fridgeShut'); } else { mode = ''; stocked(false); } } } else return; f.turn(Math.max(0, a)); touched(FRIDGE); } }; })();
   // Basura: el tacho de la cocina, con la bolsa llena, y el de chapa que está afuera
   make(BIN, 0, (b) => { b.lathe([[0, 0.004], [0.115, 0.004], [0.14, 0.4], [0.146, 0.405], [0.136, 0.405], [0.112, 0.012], [0, 0.012]], M.enamel, 0, 0, 0, { seg: 40 }); b.ring(0.143, 0.005, M.chrome, 0, 0.404, 0, { rx: PI / 2 }); });
@@ -116,18 +117,22 @@ export function createChores({ scene, camera, M, loose, touched }) {
   function toolIn(m, dt) { let best = null; for (const t of TOOLS) { if (t.m !== m) continue; const w = t.it.getWorldPosition(tp), d = w.distanceTo(t.was), moved = d < 0.4 && (d > dt * 0.02 || t.it.quaternion.angleTo(t.wq) > dt * 0.1); t.was.copy(w); t.wq.copy(t.it.quaternion); const mine = (!t.when || t.when()) && t.it.parent !== carry && t.it.visible && !hands?.items.includes(t.it) && Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < 1.5 && w.y < camera.position.y + 0.3; t.idle = !mine ? 9 : moved || (t.it === S.steady && S.busy > 0.3) ? 0 : t.idle + dt; if ((t.idle < 0.16 || (t.idle < 1.3 && S.busy > 0.3)) && (!best || t.idle < best.idle)) best = t; } return best; }
   function onTool(t, m) { const p = t.it.localToWorld(t.at.clone()), fwd = V(-Math.sin(yaw0), 0, -Math.cos(yaw0)), rgt = V(-fwd.z, 0, fwd.x), from = camera.position.clone().addScaledVector(rgt, m * 0.22).add(V(0, -0.3, 0)), f = p.clone().sub(from).normalize(); if (!t.axis) { const palm = rgt.multiplyScalar(-m).add(V(0, -0.35, 0)).normalize(); return { at: p.addScaledVector(palm, -t.r), palm, fingers: f }; }
     const T = t.axis.clone().applyQuaternion(t.it.getWorldQuaternion(new THREE.Quaternion())); f.addScaledVector(rgt, -m * 0.5); f.addScaledVector(T, -f.dot(T)).normalize(); const palm = T.clone().cross(f).multiplyScalar(m); return { at: p.addScaledVector(palm, -0.022).addScaledVector(f, 0.012), palm, fingers: f, fist: true }; }
+  // La mano derecha sobre la manija de la heladera. far: cuánto le falta para llegar. El antebrazo sale hacia el cuerpo, no siempre derecho a la puerta
+  const BARS = { 0.9: barFrame(0.9), 1.02: barFrame(1.02) }, wm = new THREE.Matrix4(); let handSize = 1.02;
+  function onBar(far, as) { const h = fridge.handle, p = h.getWorldPosition(V(0, 0, 0)), out = V(0, 0, 1).transformDirection(h.matrixWorld), up = V(0, 1, 0), to = V(camera.position.x + 0.24 * Math.cos(yaw0) - p.x, 0, camera.position.z - 0.24 * Math.sin(yaw0) - p.z).normalize(), a = Math.atan2(out.z * to.x - out.x * to.z, out.dot(to)); out.applyAxisAngle(up, Math.max(-0.75, Math.min(0.75, a)));
+    const N = up.clone().cross(out), { turn, at } = BARS[handSize]; wm.makeBasis(up, N, out); const wristAt = at.clone().applyMatrix4(wm).add(p).addScaledVector(out, 0.05 * far).addScaledVector(N, 0.04 * far), m = wm.multiply(turn), fingers = V(0, -1, 0).transformDirection(m), palm = V(0, 0, 1).transformDirection(m); return { at: wristAt.addScaledVector(palm, 0.021).addScaledVector(fingers, 0.088), palm, fingers, as, tight: as === 'barR' }; }
   // Dónde van las dos manos en este cuadro. Lo que se lleva va con el cuerpo: gira un poco tarde y se hamaca con los pasos
-  function arms(camera, w, dt) {
+  function arms(camera, w, dt, size = handSize) { handSize = size;
     const turn = yaw0 === null ? 0 : Math.atan2(Math.sin(w.yaw - yaw0), Math.cos(w.yaw - yaw0)); yaw0 = w.yaw; swing = Math.max(-0.16, Math.min(0.16, swing + turn * 0.35)) * Math.exp(-dt * 7); const step = w.bob * (hands ? 1 : 0);
     carry.position.copy(camera.position); carry.rotation.set(w.pitch * 0.72 + 0.012 * step * Math.cos(w.phase * 2), w.yaw - swing, 0.018 * step * Math.sin(w.phase) + swing * 0.3, 'YXZ'); carry.position.y += 0.009 * step * Math.sin(w.phase * 2); carry.updateMatrixWorld(true); inv.copy(carry.quaternion).invert();
     if (hands) hands.items.forEach((it, i) => { if (it.parent !== carry || tweens.some((q) => q.it === it)) return; const [p, q] = slot(hands.kind, i, hands.items.length), e = hands.kind === 'toys' ? 1 - Math.exp(-dt * 8) : 1; p.y += 0.0045 * step * Math.sin(w.phase * 2 + 0.6 + i * 1.9); it.position.lerp(p, e); it.quaternion.slerp(q.multiply(bq.setFromEuler(new THREE.Euler(0.03 * step * Math.sin(w.phase * 2 + i * 2.1), 0, 0.045 * step * Math.sin(w.phase + i * 1.3)))), e); });
-    for (const s of ['L', 'R']) { const a = arm[s], m = s === 'L' ? -1 : 1, tool = toolIn(m, dt), fl = follow[m]; let own = auto?.hand?.(m), on = 0; if (!own && tool && !fl) { own = onTool(tool, m); if (!auto) work(tool); } a.fist = !!own?.fist;
-      if (own) { on = 1; wrist(a, carry.worldToLocal(own.at.clone()), own.palm.clone().applyQuaternion(inv), own.fingers.clone().applyQuaternion(inv), 1 - Math.exp(-dt * 20)); }
+    for (const s of ['L', 'R']) { const a = arm[s], m = s === 'L' ? -1 : 1, tool = toolIn(m, dt), fl = follow[m]; let own = auto?.hand?.(m), on = 0; if (!own && tool && !fl) { own = onTool(tool, m); if (!auto) work(tool); } if (own || a.k <= 0) a.as = own?.as || (own?.fist ? 'fistR' : ''); else if (hands || fl) a.as = '';
+      if (own) { on = 1; wrist(a, carry.worldToLocal(own.at.clone()), own.palm.clone().applyQuaternion(inv), own.fingers.clone().applyQuaternion(inv), own.tight ? 1 : 1 - Math.exp(-dt * 20)); }
       else if (fl) { on = 1; const w = fl.it.getWorldPosition(V(0, 0, 0)); fl.t += dt; fl.still = w.distanceTo(fl.was) < dt * 0.03 ? fl.still + dt : 0; fl.was.copy(w); wrist(a, ...shifted(fl.it, fl.at, fl.q, GRIP[fl.kind], m), 1 - Math.exp(-dt * 22)); if ((fl.t > 0.3 && fl.still > 0.06) || w.distanceTo(camera.position) > 1.7 || !fl.it.visible) delete follow[m]; }
       else if (hands && (hands.items.length || auto?.keep) && GRIP[hands.kind]) { on = 1; const its = hands.items, it = its[m < 0 ? 0 : its.length - 1], air = it && hands.kind !== 'toys' && (it.parent !== carry || tweens.some((q) => q.it === it));
         if (air) { const [at, q] = slot(hands.kind, its.indexOf(it), its.length); wrist(a, ...shifted(it, at, q, GRIP[hands.kind], m), 1 - Math.exp(-dt * 16)); } else { const [at, palm, fin] = GRIP[hands.kind].map(([x, y, z], q) => V((!q && hands.kind === 'toys' && its.length === 1 && !auto?.keep ? 0.108 : x) * m, y, z)); wrist(a, at, palm, fin, 1 - Math.exp(-dt * 13)); } }
       a.k = clamp(a.k + (on ? 1 : -1) * dt * 4.5); const e = ease(a.k); a.p.copy(a.lp).applyMatrix4(carry.matrixWorld); a.q.copy(carry.quaternion).multiply(a.lq); a.e = e; }
-    return { L: { p: arm.L.p, q: arm.L.q, k: arm.L.e }, R: { p: arm.R.p, q: arm.R.q, k: arm.R.e, fist: arm.R.fist }, out: auto?.out ?? 0.55 };
+    return { L: { p: arm.L.p, q: arm.L.q, k: arm.L.e }, R: { p: arm.R.p, q: arm.R.q, k: arm.R.e, as: arm.R.as }, out: auto?.out ?? 0.55 };
   }
   // Movimientos que manejan al personaje: agacharse a juntar algo, guardar en el baúl, extender el mantel
   const aimAt = (p, at, dt, r = 7) => { const k = 1 - Math.exp(-dt * r), a = Math.atan2(-(at.x - p.x), -(at.z - p.z)) - p.yaw; p.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * k; p.pitch += (Math.atan2(at.y - (p.y + p.eye), Math.max(0.25, Math.hypot(at.x - p.x, at.z - p.z))) - p.pitch) * k; }, bend = (p, eye, dt, r = 7) => { p.eye += (eye - p.eye) * (1 - Math.exp(-dt * r)); };
@@ -171,14 +176,16 @@ export function createChores({ scene, camera, M, loose, touched }) {
   function grab(kind, list, sound) { hands ??= { kind, items: [] }; const from = hands.items.length, mid = middle(list), T = 0.36; let got = false; list.forEach((it, i) => { hands.items.push(it); it.grip = { kind, i: from + i, n: from + list.length }; });
     auto = { t: 0, go(p, dt, walker) { if (this.t < T) { walker.glide(dt, ...(this.to ??= near(p, mid, 0.62)), 2.6); aimAt(p, mid, dt, 4); bend(p, Math.min(1.62, Math.max(1.15, mid.y + 0.68)), dt, 6); return; }
       if (!got) { got = true; list.forEach((it, i) => { const [a, q] = slot(kind, from + i); move(it, carry, a, q, { k: it.small || 1, s: 0.5, hop: 0 }); }); if (sound) host.sfx(sound); } walker.glide(dt, p.x, p.z); bend(p, 1.62, dt, 6); p.pitch += (-0.25 - p.pitch) * (1 - Math.exp(-dt * 3)); if (this.t > T + 0.52) { auto = null; bump(); } } }; }
-  // Abrir la heladera, meter las manos, sacar algo, dar un paso atrás y que se cierre
-  function raid(kind, list, take, sound) { const pull = { it: fridge.handle, at: V(0, 0, 0), axis: V(0, 1, 0), r: 0.012 }, mid = middle(list), look = V(FRIDGE.x - 0.1, 0.78, FRIDGE.z), grip = V(FRIDGE.x - 0.4, 0.98, FRIDGE.z + 0.2); let step = 0;
-    auto = { t: 0, go(p, dt, walker) { const T = this.t; if (T < 0.62) { walker.glide(dt, FRIDGE.x - 1.0, FRIDGE.z + 0.16, 2.2); aimAt(p, grip, dt, 5); } else if (T < 1.5) { walker.glide(dt, FRIDGE.x - 1.12, FRIDGE.z + 0.2, 1.2); aimAt(p, look, dt, 3.5); bend(p, 1.5, dt, 4); } else if (step < 3) { walker.glide(dt, FRIDGE.x - 0.84, FRIDGE.z + 0.04, 1.6); aimAt(p, mid, dt, 4); bend(p, 1.36, dt, 4.5); } else { walker.glide(dt, FRIDGE.x - 1.42, FRIDGE.z + 0.22, 1.7); bend(p, 1.62, dt, 4); aimAt(p, look, dt, 1.5); }
-      if (T > 0.62 && T < 1.12) fridge.pull(0.62 * ease((T - 0.62) / 0.5) + 0.001); if (step < 1 && T >= 1.12) { step = 1; fridge.swing(); }
-      if (step < 2 && T > 1.75) { step = 2; hands = { kind, items: [...list] }; list.forEach((it, i) => { it.grip = { kind, i, n: list.length }; }); }
-      if (step < 3 && T > 2.25) { step = 3; take(); if (sound) host.sfx(sound); list.forEach((it, i) => { const [a, q] = slot(kind, i); move(it, carry, a, q, { s: 0.75, hop: 0 }); }); }
-      if (step < 4 && T > 2.95) { step = 4; fridge.shut(); } if (T > 3.75) { auto = null; bump(); } },
-      hand(m) { return m === 1 && this.t > 0.12 && this.t < 1.2 ? onTool(pull, 1) : null; } }; }
+  /* Abrir la heladera: la mano se arrima abierta, se cierra sobre la manija, tira hasta que se despega el burlete y se lleva la puerta
+     con un paso atrás. La suelta con envión, mete las manos, saca la cosa y la puerta se cierra sola */
+  function raid(kind, list, take, sound) { const mid = middle(list), at = (x, y, z) => V(FRIDGE.x + x, y, FRIDGE.z + z), front = at(-0.4, 1.13, 0.12), look = at(-0.2, 0.98, 0.02); let step = 0;
+    auto = { t: 0, out: 0.45, go(p, dt, walker) { const T = this.t, to = (x, z, v) => walker.glide(dt, FRIDGE.x + x, FRIDGE.z + z, v);
+      if (T < 0.62) { to(-1.02, 0.05, 2.4); aimAt(p, front, dt, 6); bend(p, 1.6, dt, 6); } else if (T < 0.84) { to(-1.05, 0.06, 0.5); aimAt(p, front, dt, 4); bend(p, 1.55, dt, 7); } else if (T < 1.9) { const k = Math.min(1, (T - 0.84) / 0.6) ** 1.5; to(-1.05 - 0.37 * k, 0.06 + 0.14 * k, 3); aimAt(p, look, dt, 3.2); bend(p, 1.58, dt, 5); } else if (step < 3) { to(-0.86, 0.03, 1.7); aimAt(p, mid, dt, 4.5); bend(p, 1.46, dt, 4.5); } else { to(-1.42, 0.2, 1.7); bend(p, 1.62, dt, 4); aimAt(p, look, dt, 1.5); }
+      if (T > 0.64 && T < 1.44) fridge.pull(T < 0.84 ? 0.012 * ease((T - 0.64) / 0.2) : 0.012 + 0.84 * ((T - 0.84) / 0.6) ** 1.6); if (step < 1 && T >= 1.44) { step = 1; fridge.swing(); }
+      if (step < 2 && T > 2.05) { step = 2; hands = { kind, items: [...list] }; list.forEach((it, i) => { it.grip = { kind, i, n: list.length }; }); }
+      if (step < 3 && T > 2.55) { step = 3; take(); if (sound) host.sfx(sound); list.forEach((it, i) => { const [a, q] = slot(kind, i); move(it, carry, a, q, { s: 0.75, hop: 0 }); }); }
+      if (step < 4 && T > 3.25) { step = 4; fridge.shut(); } if (T > 4.1) { auto = null; bump(); } },
+      hand(m) { const T = this.t; return m === 1 && T > 0.1 && T < 1.52 ? onBar(T < 0.6 ? 1 - ease(clamp((T - 0.3) / 0.24)) : T > 1.44 ? (T - 1.44) / 0.08 : 0, T < 0.5 || T > 1.5 ? 'openR' : T < 0.6 || T > 1.44 ? 'nearR' : 'barR') : null; } }; }
   // Al apoyar algo, la mano lo acompaña hasta que queda quieto
   function letGo(it, to, parent, s) { const { kind, i, n } = it.grip, [at, q] = slot(kind, i, n), side = at.x < -0.05 ? [-1] : at.x > 0.05 ? [1] : hands?.items.length ? [1] : [-1, 1]; for (const m of side) follow[m] = { it, kind, at, q, t: 0, still: 0, was: V(0, 0, 0) }; if (auto || parent !== scene) return; const goal = to.clone();
     auto = { t: 0, go(p, dt, walker) { walker.glide(dt, ...(this.to ??= near(p, goal, 0.72)), 2.2); aimAt(p, goal, dt, this.t < 0.4 ? 3 : 0.5); bend(p, Math.min(1.62, Math.max(1.2, goal.y + 0.72)), dt, 5); if (this.t > s + 0.1) auto = null; } }; }
@@ -327,7 +334,7 @@ export function createChores({ scene, camera, M, loose, touched }) {
   return {
     get host() { return host; }, set host(h) { host = { ...host, ...h }; }, get state() { return S; }, get hands() { return hands; }, items, page, bookMat, bookAt, bookQ, tasks, reset, spots,
     set onList(f) { onList = f; list(); },
-    get all() { return listed().every(Boolean); }, get fire() { return S.wood / 2; }, // cuánto creció el fuego
+    get all() { return listed().every(Boolean); }, get chill() { return fridge.open; }, get fire() { return S.wood / 2; }, // cuánto creció el fuego
     // Para hablarles a los chicos cuando la cena está servida
     get calling() { return ready() && !S.fed; }, told: (id) => S.told[id], tell(id) { S.told[id] = true; host.changed(); },
     seat: SEATS[2], arms, steer, papers, get busy() { return !!auto; },
