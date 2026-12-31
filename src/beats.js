@@ -24,7 +24,7 @@ export function createBeats({ stage, audio, talk, caption, light }) {
     { id: 'mama', z: 121, lead: 1, end: 88, hold: 6.6, do: () => { audio.mimic(light.mama()); caption('[la voz de tu mamá, entre los árboles] «Ma, abrime»', 4200); later(4.1, () => say('¿Ma?', 2000)); } },
     { id: 'cross', z: 101, lead: 0.6, end: 76, hold: 5, see: true, do: () => { stage.haunt('cross'); caption('[alguien corre entre las hojas]', 2600); } },
     { id: 'whistle', z: 89, end: 70, hold: 3, do: () => { audio.whistle(0.5); caption('[un silbido, atrás tuyo]', 3600); } },
-    { id: 'eyes', z: 85, end: 68, hold: 1.5, see: true, do: (p, v) => { const [x, , z] = stage.spot(-5.6, p.z - 13 - v * 1.2); stage.scares.eyes(x, z); } },
+    { id: 'eyes', z: 81, end: 69, hold: 1.5, see: true, do: () => stage.scares.eyes(() => { audio.twig(-0.5); later(0.35, () => audio.twig(-0.7)); caption('[algo se escapa entre los árboles]', 2600); }) },
     // Se apaga la linterna. Cuando vuelve, está adelante tuyo.
     { id: 'dark', z: 63, end: 40, hold: 5, do: () => { const had = light.cut(); hush(true); later(0.5, () => audio.heart(3)); later(2.7, () => { light.back(); stage.haunt('face'); audio.sting(); }); later(4.3, () => { if (!had) light.off(); }); } },
     { id: 'back', z: 38, end: -99, hold: 0, do: () => hush(false) },

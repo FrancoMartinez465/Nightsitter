@@ -50,13 +50,16 @@ export function createHouse({ add, lambert, cross, scene }) {
   };
 
   // Cuerpo derecho: piedra abajo, madera arriba
-  // El frente tiene el hueco de la puerta; atrás está el pasillo, a oscuras
+  // El frente tiene el hueco de la puerta; atrás se ve la entrada
   const L0 = B.x - B.half, R0 = B.x + B.half, HOLE = [-0.37, 0.87, 2.34];
   const face = (x0, x1, y0, y1) => { const m = box(x1 - x0, y1 - y0, 0.3, stone, (x0 + x1) / 2, (y0 + y1) / 2, -0.15), uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + (m.position.x - B.x) / 2, uv.getY(i) + (m.position.y - FLOOR + 1.8) / 2); }; // las piedras siguen de un pedazo al otro
   face(L0, HOLE[0], -0.65, FLOOR); face(HOLE[1], R0, -0.65, FLOOR); face(HOLE[0], HOLE[1], HOLE[2], FLOOR); face(HOLE[0], HOLE[1], -0.65, 0);
   box(0.3, 3.6, D - 0.3, stone, R0 - 0.15, FLOOR - 1.8, -D / 2 - 0.15); box(0.2, 3.6, D - 0.3, stone, L0 + 0.1, FLOOR - 1.8, -D / 2 - 0.15); box(B.half * 2, 3.6, 0.3, stone, B.x, FLOOR - 1.8, -D + 0.15);
-  { const wall = mat('plaster', 0x6b6a52, 2), floor = mat('slats', 0x5a3d26, 1.2), side = (w, h, m, x, y, z, rx, ry) => { const q = add(new THREE.PlaneGeometry(w, h), m, x, y, z, house); q.rotation.set(rx, ry, 0); const uv = q.geometry.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) * w) / 2, (uv.getY(i) * h) / 2); return q; };
-    side(6, 2.7, wall, -0.68, 1.35, -3.3, 0, Math.PI / 2); side(6, 2.7, wall, 1.45, 1.35, -3.3, 0, -Math.PI / 2); side(2.2, 2.7, wall, 0.4, 1.35, -6.3, 0, 0); side(2.2, 6, floor, 0.4, 0.012, -3.3, -Math.PI / 2, 0); side(2.2, 6, wall, 0.4, 2.7, -3.3, Math.PI / 2, 0); }
+  // Lo que se ve al abrir es la entrada de verdad: scene.js dibuja el interior desde acá y estas cuatro caras lo muestran, cada punto en su lugar de la pantalla
+  const hallway = { map: { value: null }, size: { value: new THREE.Vector2(1, 1) } };
+  { const m = new THREE.ShaderMaterial({ uniforms: hallway, side: THREE.DoubleSide, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D map;uniform vec2 size;void main(){gl_FragColor=vec4(texture2D(map,gl_FragCoord.xy/size).rgb,1.);}' });
+    const side = (w, h, x, y, z, rx, ry) => add(new THREE.PlaneGeometry(w, h), m, x, y, z, house).rotation.set(rx, ry, 0);
+    side(8, 2.7, -0.68, 1.35, -4.3, 0, Math.PI / 2); side(8, 2.7, 1.45, 1.35, -4.3, 0, -Math.PI / 2); side(2.2, 2.7, 0.4, 1.35, -8.15, 0, 0); side(2.2, 8, 0.4, 0.012, -4.3, -Math.PI / 2, 0); side(2.2, 8, 0.4, 2.7, -4.3, Math.PI / 2, 0); }
   upper(B, 0.12); const peakB = gable(B, 1.25, -D - 0.5, 0.85);
   box(B.half * 2 + 0.14, 0.2, 0.2, trim, B.x, FLOOR, 0.12);
   for (const k of [-1, 1]) {
@@ -121,7 +124,7 @@ export function createHouse({ add, lambert, cross, scene }) {
   // Puerta de madera bajo un alero chico, con un farol
   for (const k of [-1, 1]) box(0.14, 2.46, 0.34, trim, 0.25 + k * 0.68, 1.2, -0.05); box(1.5, 0.15, 0.36, trim, 0.25, 2.4, -0.05); box(1.3, 0.05, 0.36, stone, 0.25, 0.01, 0);
   const door = new THREE.Group(), leafWood = mat('slats', 0xa9683a, 1.3), rail = mat('slats', 0x8a512b, 1.1), iron = new THREE.MeshStandardMaterial({ color: 0x4b463d, roughness: 0.45, metalness: 0.55 }), hole = lambert({ color: 0x050403 }); door.position.set(-0.36, 0, 0.06); house.add(door);
-  { const at = (w, h, d, m, x, y, z) => box(w, h, d, m, x + 0.36, y, z - 0.06, door); at(1.21, 2.31, 0.07, leafWood, 0.25, 1.17, 0.06); for (const y of [0.16, 1.0, 2.2]) at(1.19, y === 1 ? 0.17 : 0.22, 0.03, rail, 0.25, y, 0.105); for (const x of [-0.27, 0.77]) at(0.15, 2.29, 0.032, rail, x, 1.17, 0.106);
+  { const at = (w, h, d, m, x, y, z) => box(w, h, d, m, x + 0.36, y, z - 0.06, door); at(1.21, 2.31, 0.07, leafWood, 0.25, 1.17, 0.06); at(0.004, 2.31, 0.07, new THREE.MeshBasicMaterial({ color: 0x1d1009 }), 0.857, 1.17, 0.06); /* el canto, a la luz de adentro */ for (const y of [0.16, 1.0, 2.2]) at(1.19, y === 1 ? 0.17 : 0.22, 0.03, rail, 0.25, y, 0.105); for (const x of [-0.27, 0.77]) at(0.15, 2.29, 0.032, rail, x, 1.17, 0.106);
     for (const y of [0.42, 1.92]) { at(0.52, 0.05, 0.012, iron, -0.09, y, 0.126); for (const x of [-0.28, -0.1, 0.08]) add(new THREE.SphereGeometry(0.012, 10, 8), iron, x + 0.36, y, 0.074, door); }
     // Cerradura: chapa, picaporte y el ojo de la llave
     at(0.075, 0.27, 0.01, iron, 0.775, 1.04, 0.127); const knob = add(new THREE.SphereGeometry(0.031, 22, 16), iron, 1.135, 1.12, 0.122, door); knob.scale.z = 0.8; add(new THREE.CylinderGeometry(0.012, 0.016, 0.045, 14), iron, 1.135, 1.12, 0.09, door).rotation.x = Math.PI / 2;
@@ -133,7 +136,7 @@ export function createHouse({ add, lambert, cross, scene }) {
   const doorLight = new THREE.PointLight(0xffc584, 6, 10, 1.5); doorLight.position.set(1.2, 2.0, 0.75); house.add(doorLight);
 
   // Chimenea blanca
-  box(1.15, 9.4, 1.25, white, CHIMNEY.x, 4.3, CHIMNEY.z); box(1.4, 0.12, 1.5, dark, CHIMNEY.x, 9.32, CHIMNEY.z); for (const k of [-0.45, 0.45]) box(0.1, 0.3, 1.1, dark, CHIMNEY.x + k, 9.12, CHIMNEY.z);
+  box(1.15, 6.1, 1.25, white, CHIMNEY.x, 5.95, CHIMNEY.z); /* arranca arriba: más abajo caía en medio de la entrada */ box(1.4, 0.12, 1.5, dark, CHIMNEY.x, 9.32, CHIMNEY.z); for (const k of [-0.45, 0.45]) box(0.1, 0.3, 1.1, dark, CHIMNEY.x + k, 9.12, CHIMNEY.z);
 
   { // mecedora en la terraza: se mueve sola
     const c = new THREE.Group(); c.position.set(-5.55, 0.05, 1.3); c.rotation.y = 0.45; house.add(c); house.userData.chair = c;
@@ -141,5 +144,5 @@ export function createHouse({ add, lambert, cross, scene }) {
     for (const k of [-0.28, 0.28]) { box(0.04, 0.4, 0.04, dark, k, 0.22, 0.2, c); box(0.04, 0.4, 0.04, dark, k, 0.22, -0.2, c); box(0.04, 0.04, 1, dark, k, 0.03, 0, c); }
   }
   const winLight = new THREE.PointLight(0xffb060, 20, 17, 1.5); winLight.position.set(A.x, 1.7, 1.7); house.add(winLight);
-  return { house, room, winLight, doorLight, door, lock: { x: 0.775, y: 0.985, z: 0.133 }, peak: peakB };
+  return { house, hallway, room, winLight, doorLight, door, lock: { x: 0.775, y: 0.985, z: 0.133 }, peak: peakB };
 }

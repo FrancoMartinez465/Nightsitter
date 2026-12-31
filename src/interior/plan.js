@@ -80,6 +80,9 @@ export function createPlan(b, M) {
     b.box(0.065, 0.055, S.z0 - S.z1, M.dark, S.x0 + 0.02, UP + 0.94, mid, { r: 0.02 }); b.box(S.x1 - S.x0, 0.055, 0.065, M.dark, xm, UP + 0.94, S.z0, { r: 0.02 }); for (let z = S.z0 - 0.14; z > S.z1 + 0.1; z -= 0.13) b.lathe(post, M.dark, S.x0 + 0.02, UP, z, { seg: 10 }); for (let x = S.x0 + 0.16; x < S.x1 - 0.05; x += 0.13) b.lathe(post, M.dark, x, UP, S.z0, { seg: 10 });
     b.box(0.06, UP - CEIL + 0.03, S.z0 - S.z1, M.dark, S.x0 + 0.0, (UP + CEIL) / 2, mid); b.box(S.x1 - S.x0, UP - CEIL + 0.03, 0.06, M.dark, xm, (UP + CEIL) / 2, S.z0); }
 
+  // El canto del entrepiso en los otros dos lados del hueco: sin esto, al subir se veía por adentro del piso
+  { const h = UP - CEIL + 0.03, y = (UP + CEIL) / 2; b.box(T, h, S.z0 - S.z1 + 0.06, M.dark, H1, y, (S.z0 + S.z1) / 2); b.box(S.x1 - S.x0, h, 0.06, M.dark, (S.x0 + S.x1) / 2, y, S.z1 - 0.03); }
+
   /* Cielorraso de abajo y piso de arriba, con el hueco de la escalera */
   for (const [y, mat, d] of [[CEIL, M.ceil, 1], [UP, M.floorUp, 0]]) { floor(X0, H0, Z1, 0, y, mat, d); floor(H1, X1, Z1, 0, y, mat, d); floor(H0, S.x0, Z1, 0, y, mat, d); floor(S.x0, H1, S.z0, 0, y, mat, d); floor(S.x0, H1, Z1, S.z1, y, mat, d); }
   for (let z = -0.9; z > -8; z -= 1.25) b.cyl(0.115, 0.125, H0 - X0, M.beam, (X0 + H0) / 2, CEIL - 0.09, z, { rz: Math.PI / 2, seg: 14 }); for (let x = 2.2; x < 6; x += 1.15) b.box(0.13, 0.15, -Z1 - 4.2, M.beam, x, CEIL - 0.06, (Z1 - 4.1) / 2);
@@ -100,7 +103,7 @@ export function createPlan(b, M) {
   /* Sótano */
   const D = DOWN, C = CELLAR; wall('x', -0.5, H1, X1, D, -0.08, 'cellar', rock, null); wall('x', Z1, H1, X1, D, -0.08, 'cellar', null, rock, [hole(3.05, 3.85, { lo: D, hi: D + 1.5, mat: M.dark, door: { id: 'tunnel', side: 1, kind: 'plank', name: 'esa puerta' } })]); wall('z', X1, Z1, -0.5, D, -0.08, 'cellar', rock, null);
   wall('z', H1, Z1, C.z1, D, -0.08, 'cellar', planks, rock); wall('z', H1, C.z1 + 1, -0.5, D, -0.08, 'cellar', null, rock); wall('x', C.z1 + 1, S.x0, H1, D, -0.08, 'cellar', rock, null); solid(S.x0, C.z0, S.x0, C.z1 + 1, 'cellar');
-  wall('z', S.x0, C.z0 - 1, C.z1 + 1, D, 0, 'cellar', null, rock);
+  wall('z', S.x0, C.z0 - 1, C.z1 + 1, D, -0.02, 'cellar', null, rock); // termina debajo del piso: a la misma altura, la piedra se asomaba entre las tablas
   floor(S.x0, H1, S.z0, C.z1 + 1, -0.08, M.ceilCellar, 1); floor(S.x0, X1, Z1, 0, D, M.dirt); floor(H1, X1, Z1, 0, -0.08, M.ceilCellar, 1); for (let x = 1.9; x < 6.3; x += 0.62) b.box(0.09, 0.13, 7.8, M.beam, x, -0.145, -4.4); b.box(4.9, 0.24, 0.2, M.beam, 3.85, -0.38, -4.4); for (const x of [2.6, 5.1]) { b.box(0.18, 2.3, 0.18, M.beam, x, D + 1.12, -4.4); block(x - 0.16, x + 0.16, -4.56, -4.24, 'cellar'); }
   { const n = 13, dz = (C.z1 - C.z0) / n, dy = -D / n; for (let i = 0; i < n; i++) b.box(0.88, 0.045, dz + 0.03, M.step, 0.92, -(i + 1) * dy + dy - 0.022 - (i ? 0 : 0.0), C.z0 + (i + 0.5) * dz, { along: 'x' }); const L = Math.hypot(C.z1 - C.z0, D), a = Math.atan2(-D, C.z1 - C.z0); for (const x of [0.52, 1.32]) b.box(0.045, 0.24, L, M.dark, x, D / 2 - 0.1, (C.z0 + C.z1) / 2, { rx: a }); b.box(0.04, 0.05, L, M.dark, 1.31, D / 2 + 0.92, (C.z0 + C.z1) / 2, { rx: a, r: 0.015 }); }
   // Túnel de tierra detrás de la puerta baja

@@ -123,7 +123,7 @@ export async function createScene(canvas, reduced, onStep) {
   const trail = createTrail({ scene, add, lambert, cross, windy, height, roadX, walls, trunk, post });
   const car = new THREE.Group(); car.position.set(0.5, 0, 12); scene.add(car);
 
-  const { house, room, winLight, doorLight, door, lock } = createHouse({ add, lambert, cross, scene });
+  const { house, hallway, room, winLight, doorLight, door, lock } = createHouse({ add, lambert, cross, scene });
   const glowTex = T.glow();
   const sprite = (color, size, opacity, parent, x, y, z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, opacity, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(size); s.position.set(x, y, z); parent.add(s); return s; };
   const winGlow = sprite(0xffa845, 8, 0.1, house, LIVING.x, 1.5, 0.9);
@@ -158,7 +158,7 @@ export async function createScene(canvas, reduced, onStep) {
   // Tu sombra sobre el camino. Si te quedás quieto, deja de ser una sola.
   // Los cuerpos: los dos personajes y el otro
   const people = CHARACTERS.map((c, i) => { const b = createBody(c.id); b.side = i ? -1 : 1; scene.add(b.group); return b; }), ghost = createBody('otro'); ghost.group.visible = false; scene.add(ghost.group);
-  let me = 1; const act = { kind: null, t: 0 }, scares = createScares({ scene, height: (x, z) => trail.ground(x, z) ?? height(x, z), trunk, T, snag: trail.snag });
+  let me = 1; const act = { kind: null, t: 0 }, scares = createScares({ scene, height: (x, z) => trail.ground(x, z) ?? height(x, z), trunk, T, snag: trail.snag, trunks: trail.trunks, den: trail.spot(-5.2, 67) });
 
   // Luces
   const hemi = new THREE.HemisphereLight(0x8fa6a0, 0x1a1d16, 0.34); scene.add(hemi);
@@ -287,7 +287,7 @@ export async function createScene(canvas, reduced, onStep) {
   function finish(what, eye, t, dt) {
     s.dark += (s.darkTo - s.dark) * (reduced ? 1 : 1 - Math.exp(-dt * s.darkRate));
     post2.uniforms.dark.value = s.dark; post2.uniforms.tired.value = s.walking || s.inside ? (s.inside ? indoors.walker : walker).p.tired ** 2 * (0.75 + 0.25 * Math.sin(t * 7)) : 0; post2.uniforms.time.value = reduced ? 1 : t;
-    const foggy = what === scene && volume.on; mist.forEach((m) => { m.visible = !volume.on; });
+    const foggy = what === scene && volume.on; mist.forEach((m) => { m.visible = !volume.on && !(s.walking && note.st.open > 0); }); // con la puerta abierta, la bruma no se mete en la entrada
     renderer.setRenderTarget(target); renderer.render(what, eye);
     if (foggy) {
       // Poca al bajar del auto; al llegar al campo de la casa se vuelve espesa
@@ -367,8 +367,18 @@ export async function createScene(canvas, reduced, onStep) {
     light.position.copy(cam.position).add(v.set(0.2, -0.16, 0.25).applyQuaternion(cam.quaternion)); wide.position.copy(light.position); cam.getWorldDirection(look); want.copy(cam.position).addScaledVector(look, 6); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 14)); light.target.position.copy(aim); light.intensity = 17 * power; wide.intensity = 7 * power;
     const M = people[me].meshes; for (const n of ['skin', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n].material; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(1 - 0.75 * s.light); }
   }
+  function build() { if (indoors) return; indoors = createInterior({ renderer, onStep, body: inHands }); indoors.quality(QUALITY[quality]); setLite(quality === 'low', indoors.scene); }
+  // La entrada de la casa vista por la puerta: el interior dibujado con esta misma cámara, sin nada de lo que queda de este lado de la pared
+  const peekRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), eye = new THREE.PerspectiveCamera(), cut = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(); eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false; hallway.map.value = peekRT.texture; let peeked = false;
+  function peekIn(t, dt) {
+    if (peekRT.width !== target.width || peekRT.height !== target.height) peekRT.setSize(target.width, target.height); hallway.size.value.set(target.width, target.height);
+    house.updateWorldMatrix(true, false); eye.matrixWorld.copy(house.matrixWorld).invert().multiply(camera.matrixWorld); eye.matrixWorldInverse.copy(eye.matrixWorld).invert(); eye.projectionMatrix.copy(camera.projectionMatrix);
+    cut.normal.set(0, 0, -1); cut.constant = -0.12; cut.applyMatrix4(eye.matrixWorldInverse); clip.set(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant); // el plano cercano, apoyado en la pared del frente
+    const e = eye.projectionMatrix.elements; q4.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q4)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+    indoors.glimpse(dt, t, reduced); renderer.setRenderTarget(peekRT); renderer.render(indoors.scene, eye); peeked = true;
+  }
   function enterHouse() {
-    if (!indoors) { indoors = createInterior({ renderer, onStep, body: inHands }); indoors.quality(QUALITY[quality]); setLite(quality === 'low', indoors.scene); }
+    build(); peekRT.setSize(4, 4); peeked = false;
     note.stop(); first.stop(); haunt(null); s.walking = false; s.inside = true; s.light = 0; s.torchOn = false; people.forEach((p, i) => { p.group.visible = i === me; }); indoors.scene.add(people[me].group); people[me].meshes.metal.visible = true; indoors.resize(W / H); aim.set(0, 1.5, -6); indoors.start(); renderer.setRenderTarget(target); return indoors.ready();
   }
   function leaveHouse() { if (!s.inside) return; s.inside = false; people.forEach((p) => scene.add(p.group)); }
@@ -442,13 +452,15 @@ export async function createScene(canvas, reduced, onStep) {
     });
     if (!s.walking) { ghost.group.position.copy(shade); ghost.group.rotation.y = Math.PI; if (ghost.group.visible) ghost.pose({ t }); if (showing) shadowsDirty = true; }
     if (shadowsDirty) { beams.shadow.needsUpdate = moon.shadow.needsUpdate = true; shadowsDirty = false; }
+    // La primera vez se dibuja con la carta en la mano, así al abrir ya está todo listo
+    if (s.walking && indoors && (note.st.step === 4 && note.st.open > 0 || !peeked && note.st.step > 0)) peekIn(t, s.paused ? 0 : dt);
     finish(scene, camera, t, dt);
   }
 
   return {
     state: s, get walker() { return s.inside ? indoors.walker : walker; }, layout, enterHouse, get indoors() { return s.inside ? indoors : null; },
     startDrive(story, girl) { s.driving = true; s.paused = false; drive.start(story, girl); },
-    startWalk(name = '') { leaveHouse(); note.start(name); first.start(name); lamp.position.copy(lampHome); s.driving = false; s.walking = true; s.light = 0; haunt(null); people.forEach((p, i) => { p.group.visible = i === me; }); ghost.group.visible = true; scares.warm(true); daylight(0.6); renderer.compile(scene, camera); ghost.group.visible = false; scares.warm(false); s.jolt = 0; planks.forEach((p) => { p.visible = false; }); sign.visible = false; s.paused = false; parkCar(true); walker.reset(roadX(START) + 1.75, START, 0.05); },
+    startWalk(name = '') { leaveHouse(); note.start(name); first.start(name); lamp.position.copy(lampHome); s.driving = false; s.walking = true; s.light = 0; haunt(null); people.forEach((p, i) => { p.group.visible = i === me; }); ghost.group.visible = true; scares.warm(true); daylight(0.6); renderer.compile(scene, camera); build(); indoors.start(); peeked = false; renderer.setRenderTarget(target); indoors.ready(); ghost.group.visible = false; scares.warm(false); s.jolt = 0; planks.forEach((p) => { p.visible = false; }); sign.visible = false; s.paused = false; parkCar(true); walker.reset(roadX(START) + 1.75, START, 0.05); },
     stopWalk() { leaveHouse(); note.stop(); first.stop(); people.forEach((p) => { p.meshes.metal.visible = true; }); s.walking = s.driving = false; planks.forEach((p) => { p.visible = true; }); sign.visible = true; haunt(null); camera.fov = portrait ? 58 : 50; camera.updateProjectionMatrix(); moon.position.set(-6, 9, 10); moon.target.position.set(0, 0, 0); daylight(0); parkCar(false); cur = { ...views.menu }; },
     houseDoor: world(0.25, 1.1), note, first, drive,
     // La nota que se puede usar desde acá, y si ya tiene la linterna
