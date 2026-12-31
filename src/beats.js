@@ -4,8 +4,8 @@ export function createBeats({ stage, audio, talk, caption, light }) {
   let clock = 0, free = 0, hushed = false, still = 0, steps = 0, tasks = [], done = new Set(), words = [], until = 0, last = -99;
   const later = (s, fn) => tasks.push({ at: clock + s, fn });
   // Las frases hacen cola. Si a una le tocó esperar demasiado, ya no viene al caso y no se dice; si urge, corta a la que está
-  const say = (text, ms, { urgent = false, ttl = 2.5 } = {}) => { if (urgent) { words = []; until = clock; } words.push({ text, s: ms / 1000, by: clock + ttl }); speak(); };
-  function speak() { if (clock < until) return; let w; do w = words.shift(); while (w && w.by < clock); if (w) { talk({ who: 'vos', text: w.text }); until = clock + w.s; } else if (until) { talk(null); until = 0; } }
+  const say = (text, ms, { urgent = false, ttl = 2.5, who = 'vos' } = {}) => { if (urgent) { words = []; until = clock; } words.push({ who, text, s: ms / 1000, by: clock + ttl }); speak(); };
+  function speak() { if (clock < until) return; let w; do w = words.shift(); while (w && w.by < clock); if (w) { talk({ who: w.who, text: w.text }); until = clock + w.s; } else if (until) { talk(null); until = 0; } }
   const hush = (on) => { hushed = on; audio.hush(on); };
   // Cuánto mirás hacia adelante del camino (1 = derecho). Lo que hay que ver no pasa si estás mirando para otro lado
   const ahead = (p) => Math.cos(p.yaw) > 0.45;

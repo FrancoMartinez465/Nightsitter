@@ -397,6 +397,8 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     },
     // Sentado en el piso, con las piernas cruzadas y las manos adelante
     floor() { J.hips.position.y = 0.105; J.hips.rotation.set(0, 0, 0); J.spine.rotation.x = 0.2; J.chest.rotation.x = 0.16; const D = v1.set(0, -1, 0); for (const [s, k] of [['L', 1], ['R', -1]]) { J['th' + s].quaternion.setFromUnitVectors(D, v2.set(k * 0.66, -0.03, 0.75).normalize()); J['sh' + s].quaternion.setFromUnitVectors(D, v3.set(k * -0.95, -0.1, k > 0 ? -0.08 : -0.42).normalize().applyQuaternion(q0.copy(J['th' + s].quaternion).invert())); J['ft' + s].rotation.set(0.5, 0, 0); J['up' + s].rotation.set(-0.5, 0, k * 0.02); J['fo' + s].rotation.set(-0.8, k * -0.4, 0); J['ha' + s].rotation.set(0.1, 0, 0); } },
+    // Sentado a la mesa: las piernas cuelgan y las manos quedan al borde
+    chair() { J.hips.position.y = 0.1; J.hips.rotation.set(0, 0, 0); J.spine.rotation.x = 0.08; J.chest.rotation.x = 0.06; for (const [s, k] of [['L', 1], ['R', -1]]) { J['th' + s].rotation.set(-1.5, k * 0.02, k * 0.08); J['sh' + s].rotation.x = 1.42; J['ft' + s].rotation.set(0.25, 0, 0); J['up' + s].rotation.set(-0.72, 0, k * 0.12); J['fo' + s].rotation.set(-0.95, k * -0.35, 0); J['ha' + s].rotation.set(0.1, 0, 0); } },
     // Sentado al volante: piernas hacia los pedales
     sit() { J.hips.position.y = 0.09; J.hips.rotation.x = -0.24; J.spine.rotation.x = 0.06; J.chest.rotation.x = 0.08; for (const [s, k] of [['L', 1], ['R', -1]]) { J['th' + s].rotation.set(-1.22, k * -0.06, k * 0.1); J['sh' + s].rotation.x = 0.82; J['ft' + s].rotation.x = 0.1; } },
     // Lleva la muñeca a un punto del mundo, con el codo hacia abajo y afuera

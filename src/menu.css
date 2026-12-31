@@ -98,6 +98,16 @@ body:not(.flat) #cards :focus-visible{outline:none}
 #keys{position:fixed;left:24px;bottom:22px;margin:0;padding:10px 16px;list-style:none;display:flex;flex-wrap:wrap;gap:8px 20px;background:#060807b3;border-radius:6px;font-size:15px;opacity:0;visibility:hidden;transition:opacity .8s,visibility .8s}
 #keys.on{opacity:1;visibility:visible}
 kbd{display:inline-block;min-width:26px;padding:1px 7px;margin-right:4px;border:1px solid var(--line);border-radius:4px;font:600 14px/1.5 "National Park",sans-serif;text-align:center}
+#keys .inside{display:none}
+[data-inside] #keys .inside{display:list-item}
+#tasks{position:fixed;left:24px;top:22px;width:max-content;max-width:min(380px,40vw);padding:12px 20px 14px;background:#060807b3;border-radius:6px;font-size:17px;line-height:1.4;opacity:0;visibility:hidden;transition:opacity .6s,visibility .6s}
+[data-view=play]:not([data-note]) #tasks.on{opacity:1;visibility:visible}
+#tasks h2{margin:0 0 6px;font:400 24px/1.2 Mansalva,cursive;color:#e3b06a}
+#tasks ul{margin:0;padding:0;list-style:none}
+#tasks li{padding:2px 0}
+#tasks li.done{color:var(--dim);text-decoration:line-through}
+#tasks b{margin-left:10px;color:#e3b06a;font-weight:600}
+#tasks i{display:block;font-style:normal;color:var(--dim);font-size:15px}
 #prompt{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:6px 16px;background:#060807b3;border-radius:6px;font-weight:600}
 #prompt:empty{display:none}
 [data-note] #prompt{left:auto;right:5vw;top:50%;transform:none}
@@ -112,6 +122,8 @@ kbd{display:inline-block;min-width:26px;padding:1px 7px;margin-right:4px;border:
 #talk.on{opacity:1;visibility:visible}
 #talk b{margin-right:10px;color:#e3b06a}
 #talk.mama b{color:#e59a90}
+#talk[data-who=nene] b{color:#8fb8d8}
+#talk[data-who=nena] b{color:#d8a0b8}
 #talk.cut span{display:inline-block;animation:cut 1.3s steps(1) infinite}
 @keyframes cut{0%,18%,27%,60%,69%,100%{opacity:1;transform:none;text-shadow:none}20%{opacity:.25;transform:translateX(5px)}23%{opacity:.9;transform:translateX(-4px) skewX(-9deg);text-shadow:3px 0 #e5554d,-3px 0 #4db8e5}63%{opacity:.4;transform:translateX(-6px) skewX(7deg);text-shadow:-3px 0 #e5554d,3px 0 #4db8e5}66%{opacity:.1}}
 @media(prefers-reduced-motion:reduce){#talk.cut span{animation:none}}
