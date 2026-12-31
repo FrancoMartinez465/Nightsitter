@@ -17,6 +17,12 @@ const NOISE = `precision highp float;varying vec2 u;
   vec2 sticks(vec2 p,vec2 P,float seed,float w,float some){vec2 i=floor(p),f=fract(p),r=vec2(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,P),o=h2(c+seed);float id=h1(c+seed*2.3),a=id*6.283;if(o.y>some)continue;vec2 q=g+o-f;q=mat2(cos(a),-sin(a),sin(a),cos(a))*q;q.y+=(fract(id*7.7)-.5)*.5*q.x*q.x;
     float t=w*(1.-.5*abs(q.x)),k=smoothstep(t,t*.35,abs(q.y))*smoothstep(.85,.75,abs(q.x));if(k>r.x)r=vec2(k,fract(id*17.3));}return r;}`;
 
+// Maderas de adentro, sin el juntado grueso de las tablas de afuera. n tablas por textura, k: cada cuánto un nudo, j: ancho y negro de la junta, ends: juntas a lo largo
+function plank(n, k, j, dark, ends) { return `float bx=u.x*${n}.,id=floor(bx),x=fract(bx),q=h1(vec2(id,5.)),yy=u.y+q;float w=fbm(vec2(u.x*6.+q*9.,u.y*2.),vec2(6.,2.)),gr=fbm(vec2(u.x*${n * 7}.+w*4.,u.y*3.),vec2(${n * 7}.,3.)),fi=vn(vec2(u.x*260.,u.y*16.),vec2(260.,16.)),ring=.5+.5*sin((x*2.+w*5.+q*7.)*6.283);
+    float e=min(x,1.-x)/${n}.,edge=smoothstep(0.,${j},e),pn=1.,q2=q;${ends ? `float ey=fract(yy);edge*=smoothstep(0.,.006,min(ey,1.-ey)*.5);` : ''}
+    vec2 kp=vec2((x-.35-.3*q)/${n}.,(fract(yy)-.5)*.42);float kn=length(kp),knot=step(${k},q2)*smoothstep(.013,.005,kn);
+    h=edge*.6+gr*.2+fi*.06-knot*.05;c=vec3(.315,.268,.215)*(.8+.36*q2)*(.66+.5*gr)*(.9+.16*ring)*(.88+.22*fi);c=mix(c,vec3(.12,.08,.055),knot*.75);c*=mix(${dark},1.,edge);r=.8-.14*gr;`; }
+
 // Cada receta define altura h, color c (lineal) y rugosidad r. "size" es la escala del relieve.
 const RECIPES = {
   dirt: [1024, 5, `float n=fbm(u*6.,vec2(6)),g=fbm(u*48.,vec2(48));vec3 s=cell(u*26.,vec2(26)),b=cell(u*11.+.3,vec2(11));
@@ -41,6 +47,12 @@ const RECIPES = {
   slats: [1024, 5, `BOARDS(u.x,u.y)`], boards: [1024, 5, `BOARDS(u.y,u.x)`],
   stone: [1024, 8, `vec2 w=u*5.+.35*vec2(fbm(u*6.,vec2(6)),fbm(u*6.+4.,vec2(6)));vec3 s=cell(w*vec2(.8,1.2),vec2(4,6));float n=fbm(u*14.,vec2(14)),g=fbm(u*60.,vec2(60)),e=smoothstep(.03,.2,s.y);
     h=e*(.62+.25*s.z)+n*.3*e+g*.1;c=mix(vec3(.09,.085,.078),mix(vec3(.17,.17,.165),vec3(.36,.335,.3),s.z)*(.5+.8*n)*(.8+.4*g),e);c=mix(c,vec3(.13,.16,.09),smoothstep(.55,.72,fbm(u*4.+2.,vec2(4)))*.4);r=.93-.1*s.z*e;`],
+  planks: [1024, 3, plank(7, '.72', '.0035', '.24', true)], bead: [1024, 5, plank(10, '2.', '.007', '.3', false)],
+  // Madera cepillada, para muebles: veta corrida, sin juntas
+  grain: [1024, 1.6, `float w=fbm(u*vec2(3.,2.),vec2(3,2)),l=fbm(vec2(u.x*30.+w*7.,u.y*2.),vec2(30,2)),fi=vn(vec2(u.x*300.,u.y*18.),vec2(300,18)),ring=.5+.5*sin((u.x*9.+w*6.+l*.8)*6.283),po=smoothstep(.72,.95,vn(vec2(u.x*380.,u.y*30.),vec2(380,30)));h=l*.3+fi*.12-po*.2;c=vec3(.315,.265,.21)*(.62+.55*l)*(.8+.32*ring)*(.9+.18*fi)*(1.-.25*po);r=.78-.16*l;`],
+  // Tronco pelado: veta larga y rajaduras de secado
+  timber: [1024, 5, `float w=fbm(u*vec2(4.,3.),vec2(4,3)),l=fbm(vec2(u.x*16.+w*4.,u.y*2.),vec2(16,2)),fi=vn(vec2(u.x*180.,u.y*9.),vec2(180,9)),g=fbm(u*vec2(40.,6.),vec2(40,6));float cx=u.x*5.+w*.55,ci=floor(cx),ch=h1(vec2(mod(ci,5.),2.)),cr=smoothstep(.05,.0,abs(fract(cx)-.5))*smoothstep(.36,.1,abs(fract(u.y+ch)-.5))*step(.3,ch);
+    vec2 kp=vec2(fract(u.x*2.+.2)-.5,(fract(u.y*2.+.37*floor(u.x*2.+.2))-.5)*.7);float kn=smoothstep(.1,.03,length(kp)+.05*w);h=l*.4+fi*.1+g*.15-cr*.7+kn*.15;c=vec3(.33,.262,.19)*(.55+.62*l)*(.8+.35*g)*(.9+.15*fi);c=mix(c,vec3(.13,.08,.05),kn*.6);c*=1.-.75*cr;r=.84-.1*l;`],
   plaster: [512, 2, `float n=fbm(u*8.,vec2(8)),g=fbm(u*50.,vec2(50));h=n*.4+g*.4;c=vec3(.5,.49,.46)*(.75+.35*n)*(1.-.25*smoothstep(.5,.75,fbm(u*vec2(12.,2.),vec2(12,2))));r=.94;`],
   metal: [512, 3, `float x=fract(u.x*4.),s=smoothstep(.05,.02,abs(x-.06)),n=fbm(u*vec2(6.,3.),vec2(6,3)),g=fbm(u*40.,vec2(40));h=s*.9+n*.12;c=vec3(.26,.28,.29)*(.65+.6*n);c=mix(c,vec3(.2,.13,.09),smoothstep(.56,.7,n)*.5);r=.6+.3*n+.05*g;`],
   denim: [512, 1.5, `float w=sin((u.x*150.+u.y*150.)*6.2831853)*.5+.5,n=fbm(u*6.,vec2(6)),g=fbm(u*vec2(90.,30.),vec2(90,30)),t=sin(u.x*180.*6.2831853)*.5+.5;h=w*.4+t*.15+g*.35;c=mix(vec3(.05,.075,.12),vec3(.21,.26,.33),w*.35+n*.45+g*.25);r=.92;`],
@@ -57,7 +69,7 @@ const BOARDS = (x, y) => `float bx=${x}*8.,id=floor(bx),x=fract(bx),q=h1(vec2(id
   c=vec3(.31,.27,.225)*(.62+.6*q)*(.45+1.05*gr)*(.85+.25*fine);c=mix(c,vec3(.075,.05,.035),knot*.8);c*=.14+.86*edge;r=.86-.16*gr;`;
 
 let sets = null, lite = false, baked = -1;
-const fine = { value: 1 }, GROUND = ['dirt', 'floor', 'bark', 'asphalt'], ROUGH = [...GROUND, 'slats', 'boards', 'stone', 'plaster'];
+const fine = { value: 1 }, GROUND = ['dirt', 'floor', 'bark', 'asphalt'], ROUGH = [...GROUND, 'slats', 'boards', 'stone', 'plaster', 'planks', 'bead', 'grain', 'timber'];
 // level: 0 normal, 1 el piso y las cortezas al doble, 2 todo al doble. Se puede volver a llamar: las texturas son las mismas, con más puntos.
 export function bakeMaterials(renderer, level = 0) {
   if (level === baked) return; const was = baked; baked = level; const sizeOf = (name, size, l) => (l > 1 || (l === 1 && GROUND.includes(name)) ? size * 2 : size), sharpest = renderer.capabilities.getMaxAnisotropy();

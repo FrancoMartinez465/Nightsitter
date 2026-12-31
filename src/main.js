@@ -134,7 +134,7 @@ async function enterHouse() {
   go('cut'); stage.state.dark = 1;   driving = false; walking = true; torch = false; blocked = false; doorAt = -1; beats ??= createBeats({ stage, audio, talk, caption, light }); beats.reset(); await stage.enterHouse(); if (!walking || view !== 'cut') return; stage.state.dark = 1; audio.hush(true); audio.indoors(true); go('play'); if (!document.pointerLockElement) lock(); showKeys(7000);
   beats.later(2.2, () => say('¿Hola? Ya llegué.', 2600)); beats.later(6.5, () => say('Nadie. La lista tiene que estar en el comedor.', 4200));
 }
-const LOOK = { front: 'Mejor la dejo cerrada con llave.', tunnel: 'Está trabada del otro lado.', photos: 'En todas hay alguien más, atrás. Y nunca se le ve la cara.', phone: 'No tiene tono.', tally: 'Alguien estuvo contando los días.' };
+const LOOK = { front: 'Mejor la dejo cerrada con llave.', tunnel: 'Está trabada del otro lado.', photos: 'En todas hay alguien más, atrás. Y nunca se le ve la cara.', phone: 'No tiene tono.', nene: 'Dibujó la casa. Y a alguien parado en el monte.', nena: 'No contesta. Mira algo atrás mío.', tally: 'Alguien estuvo contando los días.' };
 function useInside() {
   const u = stage.indoors.use(); if (!u) return; $('#prompt').textContent = hint = '';
   if (u.what === 'open') { audio.click(); audio.creakDoor(); } else if (u.what === 'close') { audio.creakDoor(); setTimeout(() => audio.shut(), 750); } else if (u.what === 'read' || u.what === 'drop') { audio.rustle(); caption('[papel]', 1500); }
