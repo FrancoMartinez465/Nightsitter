@@ -22,7 +22,7 @@ export function createBeats({ stage, audio, talk, caption, light }) {
     { id: 'gone', z: stage.figureAt + 8.5, lead: 2.2, end: stage.figureAt, hold: 2.8, only: () => done.has('figure!'), do: () => { stage.haunt('leave'); later(0.9, () => audio.twig(0.35)); } },
     { id: 'knocks', z: 134, lead: 1, end: 112, hold: 4.8, do: () => { audio.knocks(); caption('[golpes contra un árbol, cada vez más cerca]', 4200); } },
     { id: 'mama', z: 121, lead: 1, end: 88, hold: 6.6, do: () => { audio.mimic(light.mama()); caption('[la voz de tu mamá, entre los árboles] «Ma, abrime»', 4200); later(4.1, () => say('¿Ma?', 2000)); } },
-    { id: 'cross', z: 101, lead: 0.6, end: 76, hold: 3.6, see: true, do: () => { stage.haunt('cross'); audio.rush(); } },
+    { id: 'cross', z: 101, lead: 0.6, end: 76, hold: 5, see: true, do: () => { stage.haunt('cross'); caption('[alguien corre entre las hojas]', 2600); } },
     { id: 'whistle', z: 89, end: 70, hold: 3, do: () => { audio.whistle(0.5); caption('[un silbido, atrás tuyo]', 3600); } },
     { id: 'eyes', z: 85, end: 68, hold: 1.5, see: true, do: (p, v) => { const [x, , z] = stage.spot(-5.6, p.z - 13 - v * 1.2); stage.scares.eyes(x, z); } },
     // Se apaga la linterna. Cuando vuelve, está adelante tuyo.
@@ -31,13 +31,14 @@ export function createBeats({ stage, audio, talk, caption, light }) {
   ];
   return {
     say, later,
-    // Ruidos sueltos (cadenas, lobos): solo cuando no está pasando otra cosa
+    // Ruidos sueltos (lobos): solo cuando no está pasando otra cosa
     get calm() { return !hushed && clock > free + 4 && clock > last + 4; },
     reset() { clock = free = still = steps = until = 0; last = -99; hushed = false; tasks = []; words = []; done = new Set(); },
     get log() { return done; },
     tick(dt) {
       clock += dt; const p = stage.walker.p, v = Math.hypot(p.vx, p.vz);
       const now = tasks.filter((t) => t.at <= clock); tasks = tasks.filter((t) => t.at > clock); for (const t of now.sort((a, b) => a.at - b.at)) t.fn();
+      { const r = stage.runner; if (r) { const dx = r.x - p.x, dz = r.z - p.z, far = Math.hypot(dx, dz); const side = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw), front = -dx * Math.sin(p.yaw) - dz * Math.cos(p.yaw); audio.chase({ far, pan: 0.9 * side / Math.max(far, 1.5), seen: front > Math.abs(side) * 1.1 }); } else audio.chase(null); }
       if (stage.indoors) return speak(); // el camino quedó afuera
       if (clock >= free) for (const b of LIST) {
         if (done.has(b.id)) continue; if (p.z < b.end) { done.add(b.id); if (b.id === 'hush') hush(true); continue; }
