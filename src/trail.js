@@ -114,7 +114,9 @@ export function createTrail({ scene, add, lambert, cross, windy, height, roadX, 
   const giant = (x, z, r, parent = all) => { const [gx, gy] = at(x, z), t = add(trunkShape(r * 1.2, r * 0.45, 25.5, 30, 2), trunk, gx, gy, z, parent); t.castShadow = true; walls.push([gx, z, gx, z, r]); const c = new THREE.InstancedMesh(crownG, pine, 1); c.setMatrixAt(0, m4.compose(new THREE.Vector3(gx, gy + 8.3, z), q.identity(), new THREE.Vector3(1.05, 1.05, 1.05))); c.frustumCulled = false; parent.add(c); return [gx, gy]; };
   const swing = new THREE.Group(); { const z = 292, [x, y] = giant(-6, z, 0.4), S = x + 3.1;
     add(join([limb([[x, y + 3.2, z], [x + 1.2, y + 3.62, z + 0.05], [S, y + 3.84, z], [x + 4.7, y + 4.3, z - 0.2]], 0.23, 0.05, 14, 28, 3, [1, 1.2]), limb([[x + 1.6, y + 3.8, z], [x + 2.2, y + 4.4, z + 0.5], [x + 2.5, y + 5, z + 1]], 0.05, 0.012, 7, 10, 5), limb([[S + 0.4, y + 4, z], [S + 1, y + 4.1, z - 0.7], [S + 1.7, y + 4.5, z - 1.1]], 0.04, 0.01, 7, 10, 8)]), trunk, 0, 0, 0, all).castShadow = true;
-    swing.position.set(S, y + 3.86, z); all.add(swing); const rope = lambert({ map: T.rope(), color: 0x5e584c }), knot = new THREE.TorusGeometry(0.1, 0.022, 7, 14).rotateY(Math.PI / 2); for (const k of [-0.27, 0.27]) { add(uvs(new THREE.CylinderGeometry(0.015, 0.015, 3.2, 8), 1, 34), rope, k, -1.6, 0, swing).castShadow = true; add(knot, rope, k, 0.02, 0, swing); add(new THREE.SphereGeometry(0.035, 8, 6), rope, k, -3.24, 0, swing); } add(new THREE.BoxGeometry(0.7, 0.05, 0.26), post, 0, -3.2, 0, swing).castShadow = true; }
+    swing.position.set(S, y + 3.86, z); all.add(swing); const rope = lambert({ color: 0x6d675e }), link = new THREE.TorusGeometry(0.021, 0.0058, 6, 12).scale(0.72, 1.35, 1), linkM = new THREE.Matrix4(), turn = new THREE.Matrix4().makeRotationY(Math.PI / 2), knot = new THREE.TorusGeometry(0.1, 0.022, 7, 14).rotateY(Math.PI / 2); for (const k of [-0.27, 0.27]) { { const N = 78, c = new THREE.InstancedMesh(link, rope, N); for (let i = 0; i < N; i++) { linkM.makeTranslation(k, -0.02 - i * 0.0411, 0); if (i % 2) linkM.multiply(turn); c.setMatrixAt(i, linkM); } c.castShadow = true; c.frustumCulled = false; swing.add(c); } add(knot, rope, k, 0.02, 0, swing); add(new THREE.SphereGeometry(0.035, 8, 6), rope, k, -3.24, 0, swing); } add(new THREE.BoxGeometry(0.7, 0.05, 0.26), post, 0, -3.2, 0, swing).castShadow = true; }
+
+  const hammock = { x: swing.position.x, z: swing.position.z, turn: 0 };
 
   // El árbol de la rama que se quiebra
   { const [x, y] = giant(BRANCH_X, BRANCH_AT, 0.36); all.userData.snag = { x, y, z: BRANCH_AT, r: 0.36 }; }
@@ -156,10 +158,10 @@ export function createTrail({ scene, add, lambert, cross, windy, height, roadX, 
     },
     group: all, snag: all.userData.snag, sheen: sheen.value, spot: (x, z) => at(x, z),
     ground: (x, z) => (onDeck(z) && Math.abs(x - roadX(z)) < 1.6 ? deckY(z) + 0.02 : null),
-    wood: (z) => onDeck(z),
+    wood: (z) => onDeck(z), hammock,
     inside(p) { if (Math.abs(p.z - CREEK) < 6.2) { const m = Math.abs(p.z - CREEK) < 5.4 ? 0.85 : 1.5, x = roadX(p.z); p.x = Math.min(x + m, Math.max(x - m, p.x)); } },
     quality(o) { for (const im of planted) { if ([pineG, leafG, crownG].includes(im.geometry)) im.castShadow = !!o.lamp; if (!im.userData.solid) im.count = Math.ceil(im.userData.n * (im.geometry === weedG ? o.grass : o.trees)); } },
     update(z, t, still) { for (const k of chunks) k.g.visible = Math.abs(k.z - z) < 88; // la niebla tapa el resto
-      if (!still) { swing.rotation.x = Math.sin(t * 1.35) * 0.2; all.userData.water.material.bumpMap.offset.set(t * 0.05, Math.sin(t * 0.4) * 0.03); dolls.forEach((d, i) => { d.rotation.set(Math.sin(t * 0.9 + i * 1.7) * 0.05, 0, Math.sin(t * 0.7 + i) * 0.06); d.userData.doll.rotation.y = Math.sin(t * 0.35 + i * 2.1) * 1.3; }); } },
+      if (!still) { swing.rotation.x = Math.sin(t * 1.35) * 0.2; hammock.turn = Math.floor((t * 1.35) / Math.PI + 0.5); all.userData.water.material.bumpMap.offset.set(t * 0.05, Math.sin(t * 0.4) * 0.03); dolls.forEach((d, i) => { d.rotation.set(Math.sin(t * 0.9 + i * 1.7) * 0.05, 0, Math.sin(t * 0.7 + i) * 0.06); d.userData.doll.rotation.y = Math.sin(t * 0.35 + i * 2.1) * 1.3; }); } },
   };
 }

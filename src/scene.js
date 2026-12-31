@@ -15,6 +15,7 @@ import { lampModel } from './props.js';
 import { createScares } from './scares.js';
 import { createTrail, START, FIGURE_AT, HIDE, bendX, rise, creekBed, valley, BED } from './trail.js';
 import { createDrive } from './drive.js';
+import { createInterior } from './interior/index.js';
 import { createVolume } from './volume.js';
 import { settings } from './settings.js';
 import { bakeMaterials, pbr, patch, upright, rounded, setLite, uvs } from './pbr.js';
@@ -231,13 +232,13 @@ export async function createScene(canvas, reduced, onStep) {
     beams.intensity = far ? 150 : 330; shadowsDirty = true;
   }
 
-  const s = { walking: false, driving: false, darkRate: 2.4, paused: false, view: 'menu', focus: 0, person: null, shake: 1, fov: 62, light: 0, mx: 0, my: 0, dark: 1, darkTo: 1, torchOn: false, flicker: 0, sens: 1, houseLit: true, jolt: 0 };
-  let spots = [], portrait = false, views = {}, cur = null, chDist = 2.4, W = 1, H = 1, quality = 'mid', shadowsDirty = true;
+  const s = { inside: false, walking: false, driving: false, darkRate: 2.4, paused: false, view: 'menu', focus: 0, person: null, shake: 1, fov: 62, light: 0, mx: 0, my: 0, dark: 1, darkTo: 1, torchOn: false, flicker: 0, sens: 1, houseLit: true, jolt: 0 };
+  let indoors = null, spots = [], portrait = false, views = {}, cur = null, chDist = 2.4, W = 1, H = 1, quality = 'mid', shadowsDirty = true;
   const aim = new THREE.Vector3(-1, 1.4, -4), want = new THREE.Vector3(), v = new THREE.Vector3(), look = new THREE.Vector3();
 
   function layout() {
     W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
-    const o = QUALITY[quality], reach = o.shadow > 2048 ? 15 : o.shadow > 1024 ? 12 : 9; Object.assign(moon.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach }); moon.shadow.camera.updateProjectionMatrix(); drive.resize(W / H); const dpr = Math.min((devicePixelRatio || 1) * o.scale, o.max);
+    const o = QUALITY[quality], reach = o.shadow > 2048 ? 15 : o.shadow > 1024 ? 12 : 9; Object.assign(moon.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach }); moon.shadow.camera.updateProjectionMatrix(); drive.resize(W / H); indoors?.resize(W / H); const dpr = Math.min((devicePixelRatio || 1) * o.scale, o.max);
     renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
     target.dispose(); target.samples = o.msaa; target.setSize(Math.max(1, (W * dpr) | 0), Math.max(1, (H * dpr) | 0));
     post2.uniforms.size.value.set(W * dpr, H * dpr);
@@ -272,7 +273,7 @@ export async function createScene(canvas, reduced, onStep) {
   function setQuality(name) {
     people.forEach((p) => p.firstPerson(false));
     quality = QUALITY[name] ? name : 'mid'; const o = QUALITY[quality]; bakeMaterials(renderer, o.tex); torch.castShadow = !!o.lamp; if (o.lamp) torch.shadow.mapSize.setScalar(o.lamp); torch.shadow.map?.dispose(); torch.shadow.map = null; torch.shadow.needsUpdate = true;
-    pines.count = TREES * o.trees; tufts.count = GRASS * o.grass; trail.quality(o); drive.quality(o); setLite(name === 'low', scene, drive.scene);
+    pines.count = TREES * o.trees; tufts.count = GRASS * o.grass; trail.quality(o); drive.quality(o); indoors?.quality(o); setLite(name === 'low', scene, drive.scene, ...(indoors ? [indoors.scene] : []));
     beams.shadow.mapSize.set(o.shadow, o.shadow); beams.shadow.map?.dispose(); beams.shadow.map = null; moon.shadow.mapSize.setScalar(o.shadow); moon.shadow.map?.dispose(); moon.shadow.map = null; layout();
   }
 
@@ -285,7 +286,7 @@ export async function createScene(canvas, reduced, onStep) {
 
   function finish(what, eye, t, dt) {
     s.dark += (s.darkTo - s.dark) * (reduced ? 1 : 1 - Math.exp(-dt * s.darkRate));
-    post2.uniforms.dark.value = s.dark; post2.uniforms.tired.value = s.walking ? walker.p.tired ** 2 * (0.75 + 0.25 * Math.sin(t * 7)) : 0; post2.uniforms.time.value = reduced ? 1 : t;
+    post2.uniforms.dark.value = s.dark; post2.uniforms.tired.value = s.walking || s.inside ? (s.inside ? indoors.walker : walker).p.tired ** 2 * (0.75 + 0.25 * Math.sin(t * 7)) : 0; post2.uniforms.time.value = reduced ? 1 : t;
     const foggy = what === scene && volume.on; mist.forEach((m) => { m.visible = !volume.on; });
     renderer.setRenderTarget(target); renderer.render(what, eye);
     if (foggy) {
@@ -335,7 +336,32 @@ export async function createScene(canvas, reduced, onStep) {
     if (st.step === 3) { const up = smooth(0.5, 1, st.t); v.set(0.2, -0.32, -0.42).applyQuaternion(camera.quaternion).add(camera.position); lamp.position.lerpVectors(lampHome, v, up); lamp.visible = st.t < 0.98; }
   }
 
+  // La cámara va en la cabeza y el cuerpo, abajo. Sirve afuera y adentro de la casa
+  function embody(camera, w, t, dt, breathe) {
+    const run = w.pace, k1 = w.bob * s.shake, dip = Math.cos(2 * w.phase), way = Math.sin(w.phase), low = w.crouched ? 0.55 : 1, pant = w.tired * s.shake, gasp = Math.sin(t * (1.5 + 4.5 * w.tired)) * pant;
+    const by = -dip * (0.03 + 0.045 * run + 0.022 * w.tired) * k1 * low, bx = way * (0.026 + 0.03 * run) * k1 * low;
+    camera.position.set(w.x + bx * Math.cos(w.yaw), w.y + w.eye + breathe * (1 + 2 * pant) + by + gasp * 0.014, w.z - bx * Math.sin(w.yaw)); s.jolt *= Math.exp(-dt * 5); const jolt = s.jolt * Math.min(1, 0.35 + s.shake);
+    camera.rotation.set(w.pitch + jolt * 0.05 * Math.sin(t * 47) + dip * (0.004 + 0.011 * run) * k1 + gasp * 0.01, w.yaw + way * (0.003 + 0.009 * run) * k1, -way * (0.006 + 0.012 * run) * k1 - w.side * 0.012 * s.shake, 'YXZ');
+    const fov = s.fov + 6 * run * Math.min(1, s.shake); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    s.light += ((s.torchOn ? 1 : 0) - s.light) * (1 - Math.exp(-dt * 9));
+    const b = people[me], J = b.joints; b.pose({ gait: w.bob, run, down: smooth(1.62, 0.92, w.eye), light: s.light, phase: w.phase + Math.PI / 2 + 0.25, t, tired: w.tired, pitch: w.pitch }); b.firstPerson(true);
+    b.group.rotation.y = w.yaw + Math.PI; b.group.position.set(w.x, w.y, w.z); b.group.updateMatrixWorld(true); J.head.getWorldPosition(v); b.group.position.x += w.x - v.x + Math.sin(w.yaw) * 0.13; b.group.position.z += w.z - v.z + Math.cos(w.yaw) * 0.13;
+  }
+
+  /* Adentro de la casa: otra escena, con sus luces. Se arma la primera vez que se entra */
+  function inHands(cam, w, t, dt, light, wide) {
+    embody(cam, w, t, dt, reduced ? 0 : Math.sin(t * 1.1) * 0.008); cam.updateMatrixWorld(); const down = 1 - 0.7 * Math.min(1, Math.max(0, -w.pitch - 0.3) / 0.7), power = s.light * down;
+    light.position.copy(cam.position).add(v.set(0.2, -0.16, 0.25).applyQuaternion(cam.quaternion)); wide.position.copy(light.position); cam.getWorldDirection(look); want.copy(cam.position).addScaledVector(look, 6); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 14)); light.target.position.copy(aim); light.intensity = 17 * power; wide.intensity = 7 * power;
+    const M = people[me].meshes; for (const n of ['skin', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n].material; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(1 - 0.75 * s.light); }
+  }
+  function enterHouse() {
+    if (!indoors) { indoors = createInterior({ renderer, onStep, body: inHands }); indoors.quality(QUALITY[quality]); setLite(quality === 'low', indoors.scene); }
+    note.stop(); first.stop(); haunt(null); s.walking = false; s.inside = true; s.light = 0; s.torchOn = false; people.forEach((p, i) => { p.group.visible = i === me; }); indoors.scene.add(people[me].group); people[me].meshes.metal.visible = true; indoors.resize(W / H); aim.set(0, 1.5, -6); indoors.start(); renderer.setRenderTarget(target); return indoors.ready();
+  }
+  function leaveHouse() { if (!s.inside) return; s.inside = false; people.forEach((p) => scene.add(p.group)); }
+
   function frame(t, dt) {
+    if (s.inside) { indoors.update(s.paused ? 0 : dt, t, s, reduced); return finish(indoors.scene, indoors.camera, t, dt); }
     if (s.driving) { drive.update(dt, t, s.paused, reduced); return finish(drive.scene, drive.camera, t, dt); }
     const k = reduced ? 1 : 1 - Math.exp(-dt * 2.6), to = views[s.view] || views.menu;
     for (const a in cur) cur[a] += (to[a] - cur[a]) * k;
@@ -347,14 +373,7 @@ export async function createScene(canvas, reduced, onStep) {
       if (!s.paused) { if (first.busy) toLog(dt); else if (note.busy) toDoor(dt); else walker.update(dt, reduced); if (w.z > START - 45 && (w.moving || Math.abs(w.eye - 1.62) > 0.01)) shadowsDirty = true; }
       daylight(0.62 * smooth(120, START, w.z));
       // El balanceo va con los pasos: baja al apoyar cada pie y se va hacia la pierna que carga
-      const run = w.pace, k1 = w.bob * s.shake, dip = Math.cos(2 * w.phase), way = Math.sin(w.phase), low = w.crouched ? 0.55 : 1, pant = w.tired * s.shake, gasp = Math.sin(t * (1.5 + 4.5 * w.tired)) * pant;
-      const by = -dip * (0.03 + 0.045 * run + 0.022 * w.tired) * k1 * low, bx = way * (0.026 + 0.03 * run) * k1 * low;
-      camera.position.set(w.x + bx * Math.cos(w.yaw), w.y + w.eye + breathe * (1 + 2 * pant) + by + gasp * 0.014, w.z - bx * Math.sin(w.yaw)); s.jolt *= Math.exp(-dt * 5); const jolt = s.jolt * Math.min(1, 0.35 + s.shake); scares.update(dt, w, s);
-      camera.rotation.set(w.pitch + jolt * 0.05 * Math.sin(t * 47) + dip * (0.004 + 0.011 * run) * k1 + gasp * 0.01, w.yaw + way * (0.003 + 0.009 * run) * k1, -way * (0.006 + 0.012 * run) * k1 - w.side * 0.012 * s.shake, 'YXZ');
-      const fov = s.fov + 6 * run * Math.min(1, s.shake); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
-      s.light += ((s.torchOn ? 1 : 0) - s.light) * (1 - Math.exp(-dt * 9));
-      const b = people[me], J = b.joints; b.pose({ gait: w.bob, run, down: smooth(1.62, 0.92, w.eye), light: s.light, phase: w.phase + Math.PI / 2 + 0.25, t, tired: w.tired, pitch: w.pitch }); b.firstPerson(true);
-      b.group.rotation.y = w.yaw + Math.PI; b.group.position.set(w.x, w.y, w.z); b.group.updateMatrixWorld(true); J.head.getWorldPosition(v); b.group.position.x += w.x - v.x + Math.sin(w.yaw) * 0.13; b.group.position.z += w.z - v.z + Math.cos(w.yaw) * 0.13;
+      embody(camera, w, t, dt, breathe); scares.update(dt, w, s);
       moon.target.position.set(w.x, w.y, w.z - 2); moon.position.copy(moon.target.position).addScaledVector(MOON, 1.7); moon.shadow.needsUpdate = true; torch.shadow.needsUpdate = torch.castShadow; stalk(t, dt);
       camera.updateMatrixWorld(); note.update(s.paused ? 0 : dt, camera, s.light, s.houseLit ? 1 : 0); first.update(s.paused ? 0 : dt, camera, 0, 1.15); people[me].meshes.metal.visible = first.st.step === 3 && first.st.t > 0.98;
       { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, 0.45); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); } }
@@ -414,14 +433,14 @@ export async function createScene(canvas, reduced, onStep) {
   }
 
   return {
-    state: s, walker, layout,
+    state: s, get walker() { return s.inside ? indoors.walker : walker; }, layout, enterHouse, get indoors() { return s.inside ? indoors : null; },
     startDrive(story, girl) { s.driving = true; s.paused = false; drive.start(story, girl); },
-    startWalk(name = '') { note.start(name); first.start(name); lamp.position.copy(lampHome); s.driving = false; s.walking = true; s.light = 0; haunt(null); people.forEach((p, i) => { p.group.visible = i === me; }); ghost.group.visible = true; scares.warm(true); daylight(0.6); renderer.compile(scene, camera); ghost.group.visible = false; scares.warm(false); s.jolt = 0; planks.forEach((p) => { p.visible = false; }); sign.visible = false; s.paused = false; parkCar(true); walker.reset(roadX(START) + 1.75, START, 0.05); },
-    stopWalk() { note.stop(); first.stop(); people.forEach((p) => { p.meshes.metal.visible = true; }); s.walking = s.driving = false; planks.forEach((p) => { p.visible = true; }); sign.visible = true; haunt(null); camera.fov = portrait ? 58 : 50; camera.updateProjectionMatrix(); moon.position.set(-6, 9, 10); moon.target.position.set(0, 0, 0); daylight(0); parkCar(false); cur = { ...views.menu }; },
+    startWalk(name = '') { leaveHouse(); note.start(name); first.start(name); lamp.position.copy(lampHome); s.driving = false; s.walking = true; s.light = 0; haunt(null); people.forEach((p, i) => { p.group.visible = i === me; }); ghost.group.visible = true; scares.warm(true); daylight(0.6); renderer.compile(scene, camera); ghost.group.visible = false; scares.warm(false); s.jolt = 0; planks.forEach((p) => { p.visible = false; }); sign.visible = false; s.paused = false; parkCar(true); walker.reset(roadX(START) + 1.75, START, 0.05); },
+    stopWalk() { leaveHouse(); note.stop(); first.stop(); people.forEach((p) => { p.meshes.metal.visible = true; }); s.walking = s.driving = false; planks.forEach((p) => { p.visible = true; }); sign.visible = true; haunt(null); camera.fov = portrait ? 58 : 50; camera.updateProjectionMatrix(); moon.position.set(-6, 9, 10); moon.target.position.set(0, 0, 0); daylight(0); parkCar(false); cur = { ...views.menu }; },
     houseDoor: world(0.25, 1.1), note, first, drive,
     // La nota que se puede usar desde acá, y si ya tiene la linterna
-    using() { return reading() || (!first.done && Math.hypot(walker.p.x - log.p.x, walker.p.z - log.p.z) < 2.1 ? first : !note.done && this.atDoor() ? note : null); },
-    get reading() { return !!reading(); }, get armed() { return first.done; }, get haunting() { return act.kind; }, gate: GATE, haunt, scares, spot: trail.spot, figureAt: FIGURE_AT, wind,
+    using() { return s.inside ? null : reading() || (!first.done && Math.hypot(walker.p.x - log.p.x, walker.p.z - log.p.z) < 2.1 ? first : !note.done && this.atDoor() ? note : null); },
+    get reading() { return s.inside ? indoors.reading : !!reading(); }, get armed() { return first.done; }, get haunting() { return act.kind; }, gate: GATE, haunt, scares, spot: trail.spot, hammock: trail.hammock, figureAt: FIGURE_AT, wind,
     atDoor() { const [a, b] = local(walker.p.x, walker.p.z); return Math.abs(a) < 1.1 && b < 1.5 && b > 0; }, setQuality, frame,
     setBrightness(b) { post2.uniforms.bright.value = b; },
     setPlayer(i) { me = i; shadowsDirty = true; },

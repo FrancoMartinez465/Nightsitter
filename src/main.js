@@ -11,6 +11,7 @@ document.title = $('#intro h1').textContent = GAME;
 const body = document.body, items = $$('#menu button'), order = ['play', 'characters', 'options', 'quit'];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const IDLE = 20; // segundos quieto hasta que aparece la segunda sombra
+let swung = 0, swungAt = -1e5; // la hamaca del camino
 let stage = null, view = 'intro', focus = 0, lastInput = performance.now(), haunted = false, playAfter = false, walking = false, driving = false, timer, capTimer, keysTimer;
 
 /* Subtítulos */
@@ -88,8 +89,9 @@ const light = {
   back() { blocked = false; torch = stage.state.torchOn = true; stage.state.flicker = 0.75; }, off() { torch = stage.state.torchOn = false; }, mama: () => voiceFor('41'),
 };
 function walkTick(dt) {
-  if (!hinted && stage.walker.p.z < 300 && !torch) { hinted = true; $('#prompt').textContent = F_HINT; }
+  if (!hinted && !stage.indoors && stage.walker.p.z < 300 && !torch) { hinted = true; $('#prompt').textContent = F_HINT; }
   audio.effort(stage.walker.p.tired, pants()); beats.tick(dt);
+  { const h = stage.hammock, w = stage.walker.p; if (h.turn !== swung) { swung = h.turn; const dx = h.x - w.x, dz = h.z - w.z, d = Math.hypot(dx, dz), near = stage.indoors ? 0 : 1 - Math.max(0, d - 2) / 34; if (near > 0) { audio.swing(near, 0.85 * (dx * Math.cos(w.yaw) - dz * Math.sin(w.yaw)) / Math.max(d, 1.5), h.turn % 2 === 0); if (near > 0.3 && performance.now() - swungAt > 14000) { swungAt = performance.now(); caption('[rechina una hamaca]'); } } } }
 }
 
 /* Caminar hasta la casa */
@@ -103,9 +105,9 @@ function lock() {
   // Se pide el movimiento crudo del mouse, sin la aceleración de Windows; si no se puede, el común
   try { const p = canvas.requestPointerLock({ unadjustedMovement: true }); p?.catch?.((e) => (e.name === 'NotSupportedError' ? canvas.requestPointerLock()?.catch?.(no) : no())); } catch { no(); }
 }
-function pause() { if (view !== 'play' && view !== 'drive') return; stage.walker.release(); if (driving) { audio.hushVoice(); audio.carSpeed(0, false, true); talk(null); said = -2; } audio.effort(0); $('#prompt').textContent = ''; $('#keys').classList.remove('on'); go('pause'); if (document.pointerLockElement) document.exitPointerLock(); }
+function pause() { if (view !== 'play' && view !== 'drive') return; stage.walker.release(); if (driving) { audio.hushVoice(); audio.carSpeed(0, false, true); talk(null); said = -2; } audio.effort(0); $('#prompt').textContent = hint = ''; $('#keys').classList.remove('on'); go('pause'); if (document.pointerLockElement) document.exitPointerLock(); }
 function resume() { audio.click(); go(mode()); lock(); if (walking) showKeys(4000); }
-function leaveWalk() { walking = driving = false; doorAt = -1; body.removeAttribute('data-note'); clearTimeout(timer); talk(null); audio.hushVoice(); audio.car(false); audio.hush(false); audio.effort(0); blocked = false; stage.stopWalk(); $('#prompt').textContent = ''; $('#keys').classList.remove('on'); if (document.pointerLockElement) document.exitPointerLock(); }
+function leaveWalk() { audio.indoors(false); hint = ''; walking = driving = false; doorAt = -1; body.removeAttribute('data-note'); clearTimeout(timer); talk(null); audio.hushVoice(); audio.car(false); audio.hush(false); audio.effort(0); blocked = false; stage.stopWalk(); $('#prompt').textContent = ''; $('#keys').classList.remove('on'); if (document.pointerLockElement) document.exitPointerLock(); }
 // Las notas del árbol y de la puerta. Cada paso es una E: agarrar, leer, guardar o dar vuelta, y usar lo que había.
 const STEPS = { tree: ['E para agarrar la nota', 'E para guardar la nota', 'E para agarrar la linterna'], door: ['E para agarrar la nota', 'E para dar vuelta la hoja', 'E para agarrar la llave', 'E para abrir con la llave'] };
 const stepText = (n) => STEPS[n === stage.first ? 'tree' : 'door'][n.st.step], F_HINT = 'F para prender la linterna';
@@ -125,7 +127,23 @@ function doorTick(dt) {
   if (!stage.armed && stage.walker.p.z < stage.gate + 0.6 && performance.now() - warned > 9000) { warned = performance.now(); say('Se está haciendo de noche. En el tronco hay algo pegado, mejor me fijo.', 4600); }
   if (doorAt < 0) return; const was = doorAt, at = (s) => was < s && doorAt >= s; doorAt += dt; // va con el tiempo del juego, para que la pausa lo frene
   if (at(1.15)) audio.bolt(); if (at(1.8)) audio.bolt(); if (at(2.6)) { audio.hinge(); caption('[la puerta se abre]', 3000); } if (at(3.4)) { stage.state.houseLit = false; audio.click(); }
-  if (at(6.4)) { doorAt = -1; black('Cerraste con llave.', 'Hasta acá llega por ahora. Lo que pasa adentro de la casa todavía no está hecho.'); setTimeout(() => { audio.carDoor(); audio.bolt(0.8); }, 900); setTimeout(leaveWalk, 1200); }
+  if (at(6.4)) { doorAt = -1; go('cut'); timer = setTimeout(() => { audio.carDoor(); audio.bolt(0.8); timer = setTimeout(enterHouse, 1500); }, 900); }
+}
+
+/* Adentro de la casa: se camina libre, se abren puertas y se leen cosas con la E */
+let hint = '';
+async function enterHouse() {
+  go('cut'); stage.state.dark = 1;   driving = false; walking = true; torch = false; blocked = false; doorAt = -1; beats ??= createBeats({ stage, audio, talk, caption, light }); beats.reset(); await stage.enterHouse(); if (!walking || view !== 'cut') return; stage.state.dark = 1; audio.hush(true); audio.indoors(true); go('play'); if (!document.pointerLockElement) lock(); showKeys(7000);
+  beats.later(2.2, () => say('¿Hola? Ya llegué.', 2600)); beats.later(6.5, () => say('Nadie contesta. La lista tiene que estar en el comedor.', 4200));
+}
+const LOOK = { front: 'Mejor la dejo cerrada con llave.', tunnel: 'Está trabada del otro lado.', photos: 'En todas hay alguien más, atrás. Y nunca se le ve la cara.', phone: 'No tiene tono.', nene: 'Dibujó la casa. Y a alguien parado en el monte.', nena: 'No contesta. Mira algo atrás mío.', tally: 'Alguien estuvo contando los días.' };
+function useInside() {
+  const u = stage.indoors.use(); if (!u) return; $('#prompt').textContent = hint = '';
+  if (u.what === 'open') { audio.click(); audio.creakDoor(); } else if (u.what === 'close') { audio.creakDoor(); setTimeout(() => audio.shut(), 750); } else if (u.what === 'read' || u.what === 'drop') { audio.rustle(); caption('[papel]', 1500); }
+  else { if (u.what === 'front' || u.what === 'tunnel') audio.bolt(); if (u.what === 'phone') audio.click(); say(LOOK[u.what], 3400); }
+}
+function insideTick() {
+  const u = stage.indoors.aimed(), text = u ? u.text : '', p = $('#prompt'); body.toggleAttribute('data-note', stage.reading); if (text !== hint) { p.textContent = text; hint = text; }
 }
 canvas.addEventListener('click', () => { if ((view === 'play' || view === 'drive') && !document.pointerLockElement) lock(); });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { if (['play', 'drive', 'cut'].includes(view)) $('#prompt').textContent = ''; else document.exitPointerLock(); } else pause(); });
@@ -200,7 +218,8 @@ addEventListener('keydown', (e) => {
   if (view === 'play') {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') return pause();
-    if (e.code === 'KeyF' && !stage.armed) return; if (e.code === 'KeyF' && !e.repeat && blocked) audio.click(); else if (e.code === 'KeyF' && !e.repeat) { torch = stage.state.torchOn = !torch; audio.click(); $('#prompt').textContent = ''; }
+    if (e.code === 'KeyF' && !stage.armed && !stage.indoors) return; if (e.code === 'KeyF' && !e.repeat && blocked) audio.click(); else if (e.code === 'KeyF' && !e.repeat) { torch = stage.state.torchOn = !torch; audio.click(); $('#prompt').textContent = ''; }
+    if (e.code === 'KeyE' && !e.repeat && stage.indoors) return useInside();
     if (e.code === 'KeyE' && !e.repeat && stage.using()) return useNote(stage.using());
     if (stage.reading) return e.preventDefault();
     if (stage.walker.key(e, true)) e.preventDefault();
@@ -226,18 +245,18 @@ function haunt(now) {
   if (haunted || view !== 'menu' || now - lastInput < IDLE * 1000) return;
   haunted = true; audio.hush(true); stage.stranger(true); caption('[los grillos se callan]', 4000);
 }
-setInterval(() => { if ((view === 'menu' || view === 'play') && !haunted && !document.hidden && (view === 'menu' || beats.calm) && Math.random() < 0.3) { audio.chains(); caption('[cadenas, a lo lejos]'); } }, 17000);
+setInterval(() => { if ((view === 'menu' || view === 'play') && !haunted && !document.hidden && (view === 'menu' || (beats.calm && !stage.indoors)) && Math.random() < 0.3) { audio.chains(); caption('[cadenas, a lo lejos]'); } }, 17000);
 
 // Aullidos lejanos, cada tanto. Cuando los grillos se callan, los lobos también.
 (function wolves(wait) {
-  setTimeout(() => { if ((view === 'menu' || view === 'play') && !haunted && !document.hidden && (view === 'menu' || beats.calm)) { audio.howl(); caption('[aullido, lejos]', 4000); } wolves(35000 + Math.random() * 40000); }, wait);
+  setTimeout(() => { if ((view === 'menu' || view === 'play') && !haunted && !document.hidden && (view === 'menu' || (beats.calm && !stage.indoors))) { audio.howl(); caption('[aullido, lejos]', 4000); } wolves(35000 + Math.random() * 40000); }, wait);
 })(16000);
 
 function place(list, rects) { rects.forEach((r, i) => { const s = list[i].style; s.transform = `translate(${r.x}px,${r.y}px)`; s.width = r.w + 'px'; s.height = r.h + 'px'; }); }
 
 showSettings();
-const enter = $('#enter');
-enter.addEventListener('click', () => { audio.startAudio(settings.volume); audio.click(); lastInput = performance.now(); go('menu'); preload(girl(), audio.clipLength); });
+const enter = $('#enter'), straight = import.meta.env.DEV && new URLSearchParams(location.search).has('casa'); // con ?casa se entra directo a la casa, para probar
+enter.addEventListener('click', () => { audio.startAudio(settings.volume); audio.click(); lastInput = performance.now(); if (straight) return enterHouse(); go('menu'); preload(girl(), audio.clipLength); });
 try {
   const { createScene } = await import('./scene.js');
   stage = await createScene($('#scene'), reduced, audio.step);
@@ -251,7 +270,7 @@ try {
     stage.frame(now / 1000, dt); haunt(now);
     if (view === 'menu') place(items, stage.plankRects()); else if (view === 'characters') place(cards, stage.peopleRects());
     if (view === 'drive') driveTick();
-    if (view === 'play') { walkTick(dt); doorTick(dt); }
+    if (view === 'play') { walkTick(dt); stage.indoors ? insideTick() : doorTick(dt); }
     // Si la PC no llega a unos 28 cuadros por segundo, baja la calidad sola
     if (!settings.qualityChosen && view !== 'intro' && settings.quality !== 'low') { seen++; if (raw > 0.036) slow++; if (raw > 0.075) crawl++; if (seen === 90) { if (slow > 55) { settings.quality = crawl > 55 || settings.quality === 'mid' ? 'low' : 'mid'; stage.setQuality(settings.quality); showSettings(); } seen = slow = crawl = 0; } }
   };
