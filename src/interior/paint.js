@@ -76,7 +76,7 @@ export function landscape() {
 
 // La lista de quehaceres del comedor
 // La lista de quehaceres. done: cuáles ya están, para tacharlos
-export const CHORES = ['Juntar los juguetes del comedor', 'Poner la mesa para tres', 'Hacer la cena', 'Echar leña al fuego', 'Lavar los platos'];
+export const CHORES = ['Juntar los juguetes del comedor', 'Poner la mesa para tres', 'Hacer la cena', 'Echar leña al fuego', 'Lavar los platos', 'Sacar la basura'];
 export function drawList(c, done = []) {
   const g = c.getContext('2d'), W = c.width, H = c.height; g.fillStyle = '#dccfae'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(70,104,140,.28)'; for (let y = 210; y < H - 40; y += 92) g.fillRect(0, y, W, 2.5); g.fillStyle = 'rgba(170,60,50,.35)'; g.fillRect(118, 0, 3, H);
   const s = g.createRadialGradient(800, 1180, 92, 800, 1180, 122); s.addColorStop(0, 'rgba(96,58,20,0)'); s.addColorStop(0.45, 'rgba(96,58,20,.34)'); s.addColorStop(1, 'rgba(96,58,20,0)'); g.fillStyle = s; g.fillRect(640, 1020, 330, 330);
@@ -91,8 +91,8 @@ export function recipe() {
   const sp = g.createLinearGradient(W / 2 - 150, 0, W / 2 + 150, 0); sp.addColorStop(0, 'rgba(60,40,18,0)'); sp.addColorStop(0.5, 'rgba(60,40,18,.5)'); sp.addColorStop(1, 'rgba(60,40,18,0)'); g.fillStyle = sp; g.fillRect(W / 2 - 150, 0, 300, H);
   for (const [x, y, r] of [[860, 1290, 60], [1800, 200, 44], [1880, 1240, 80], [230, 1330, 34]]) { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(150,96,30,.2)'); q.addColorStop(0.8, 'rgba(150,96,30,.13)'); q.addColorStop(1, 'rgba(150,96,30,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); } // manchas de aceite
   const page = (x0, title, rows) => { g.fillStyle = '#7a2c22'; g.font = '104px Mansalva, cursive'; g.fillText(title, x0, 170); g.fillRect(x0, 200, 500, 5); g.fillStyle = '#2a1d12'; let y = 300; for (const t of rows) { const head = t.startsWith('#'); g.font = `${head ? 60 : 52}px Mansalva, cursive`; if (head) { y += 14; g.fillStyle = '#7a2c22'; } g.fillText(head ? t.slice(1) : t, x0, y, 860); g.fillStyle = '#2a1d12'; y += 76; } };
-  page(110, 'Milanesas', ['#Para tres', '3 bifes finitos (heladera)', '2 huevos y pan rallado', '1. Romper los huevos y batir.', '2. Pasar cada bife por huevo', '    y después por pan rallado.', '3. A la sartén, con el aceite', '    bien caliente.', '4. Dar vuelta cuando se doran.', '    ¡No irse muy lejos!']);
-  page(1150, 'Puré', ['#Para tres', '3 papas', 'Manteca y leche (heladera)', '1. Cortar las papas en la tabla', '    y echarlas a la olla.', '2. Cuando estén blandas,', '    colarlas.', '3. Agregar manteca y leche.', '4. Pisar, pisar y pisar.']);
+  page(110, 'Milanesas', ['#Para tres', '3 bifes finitos (heladera)', '2 huevos y pan rallado', '1. Romper los huevos. Ponerles', '    ajo y perejil, y batir.', '2. Pasar cada bife por huevo', '    y después por pan rallado.', '3. A la sartén, con el aceite', '    bien caliente.', '4. Dar vuelta cuando se doran.', '    ¡No irse muy lejos!']);
+  page(1150, 'Puré', ['#Para tres', '3 papas', 'Manteca y leche (heladera)', '1. Pelar y cortar las papas.', '2. A la olla, con sal.', '3. Cuando estén blandas,', '    colarlas en la pileta.', '4. Primero la manteca,', '    después la leche.', '5. Pisar, pisar y pisar.']);
   g.save(); g.translate(1560, 1230); g.rotate(-0.07); g.fillStyle = '#4a5c7a'; g.font = '50px Mansalva, cursive'; g.fillText('El secreto es la nuez moscada', -330, 0); g.restore(); return tex(c);
 }
 // Mantel de lino con guarda bordada

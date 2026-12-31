@@ -37,7 +37,7 @@ const flameMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite:
 const L = {
   fire: { p: [-1.72, 0.7, -3.95], c: 0xff9450, i: 10, d: 7.5 }, lamp: { p: [-5.5, 1.62, -1.65], c: 0xffd3a2, i: 5, d: 7 }, desk: { p: [-5.05, 1.2, -7.85], c: 0xffd9ae, i: 2.4, d: 4.5 }, hall: { p: [0.84, 2.12, -3.05], c: 0xffd2a0, i: 5, d: 7 }, dining: { p: [3.95, 1.92, -2.0], c: 0xffd8ac, i: 3, d: 7 }, kitchen: { p: [4.4, 1.93, -6.15], c: 0xffdfba, i: 8.5, d: 6.5 }, wc: { p: [-2.0, 1.85, -7.72], c: 0xffe6c8, i: 1.7, d: 3.4 }, stairs: { p: [0.92, 1.9, -7.35], c: 0xffd2a0, i: 2.6, d: 5 },
   up: { p: [-0.5, UP + 1.25, -1.3], c: 0xffd2a4, i: 4.4, d: 8 }, kids: { p: [3.75, UP + 1.0, -4.05], c: 0xffc898, i: 5, d: 7 }, bath: { p: [2.55, UP + 1.85, -5.1], c: 0xffe8cc, i: 2.8, d: 5 }, parents: { p: [-2.3, UP + 1.05, -7.9], c: 0xffcf9e, i: 7, d: 8.5 }, landing: { p: [0.2, UP + 2.2, -7.2], c: 0xffd8ae, i: 3, d: 5 },
-  bulb: { p: [3.85, DOWN + 1.8, -4.0], c: 0xffdcaa, i: 8.5, d: 8.5 }, boiler: { p: [5.1, DOWN + 0.5, -6.7], c: 0xff7a3c, i: 3, d: 3.8 },
+  porch: { p: [0.1, 2.05, 0.9], c: 0xffc98e, i: 7, d: 6 }, bulb: { p: [3.85, DOWN + 1.8, -4.0], c: 0xffdcaa, i: 8.5, d: 8.5 }, boiler: { p: [5.1, DOWN + 0.5, -6.7], c: 0xff7a3c, i: 3, d: 3.8 },
 }, SETS = { ground: ['fire', 'lamp', 'hall', 'dining', 'kitchen', 'up'], upper: ['up', 'kids', 'bath', 'parents', 'landing', 'hall'], cellar: ['bulb', 'boiler', 'kitchen', 'stairs'] };
 
 export function createInterior({ renderer, onStep, body }) {
@@ -45,6 +45,8 @@ export function createInterior({ renderer, onStep, body }) {
   const M = materials(), live = {}, b = createBuilder(scene), plan = createPlan(b, M); furnish(b, M, plan, live);
   const outside = createOutside(scene, plan.windows); // el monte del otro lado de las ventanas
   let stir = 0; const chores = createChores({ scene, camera, M, loose: live.loose, touched: () => { stir = 2; } }); // stir: hay que volver a dibujar las sombras
+  // Porche: lo que se ve al abrir la puerta de entrada para sacar la basura
+  for (let i = 0; i < 14; i++) b.box(3.6, 0.04, 0.142, M.plank, 0.35, -0.18, 0.17 + i * 0.146, { along: 'x' }); b.box(0.98, 0.05, 0.2, M.trim, 0.25, -0.025, 0.12, { along: 'x' }); for (const x of [-1.35, -0.45, 0.95, 2.05]) b.box(0.09, 2.5, 0.09, M.beam, x, 1.07, 2.1); for (const [x, w] of [[-0.9, 0.82], [1.5, 1.02]]) { for (const y of [0.02, 0.72]) b.box(w, 0.05, 0.06, M.beam, x, y, 2.1, { along: 'x' }); for (let i = 0; i < 6; i++) b.box(0.03, 0.68, 0.03, M.beam, x - w / 2 + ((i + 0.5) * w) / 6, 0.37, 2.1); }
   b.done(); const parts = scene.children.filter((m) => m.userData.floor !== undefined);
 
   /* Los chicos: el nene sentado en la alfombra del living, la nena parada entre las dos camas. Siguen con la cabeza a quien entra. */
@@ -68,6 +70,8 @@ export function createInterior({ renderer, onStep, body }) {
     return { ...d, root, base: root.rotation.y, open: 0, to: 0, wall: { s: d.s, y: d.level === 'cellar' ? [-9, -0.6] : d.level === 'ground' ? [-0.6, 1.5] : [1.5, 9] }, mid: new THREE.Vector3(X ? (d.a + d.b) / 2 : d.at, d.y + 1.0, X ? d.at : (d.a + d.b) / 2) };
   });
 
+  const front = doors.find((d) => d.id === 'front'); chores.host = { frontOpen: () => front.open > 0.4, shutFront() { if (front.to) { front.to = 0; chores.host.gust?.(false); } } };
+
   /* Fuego, lista y luces */
   const flame = flameMat(), fire = new THREE.Group(); live.fire.m.decompose(fire.position, fire.quaternion, fire.scale); scene.add(fire); { const [x, y, z] = live.fire.at; for (const [dx, dz, ry, w, h] of [[0, 0, 0, 0.62, 0.6], [-0.1, 0.05, 0.5, 0.42, 0.46], [0.13, 0.04, -0.5, 0.42, 0.5]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flame); m.position.set(x + dx, y + h / 2 - 0.05, z + dz); m.rotation.y = ry; fire.add(m); } }
   const paperMat = new THREE.MeshStandardMaterial({ map: I.list(), roughness: 0.95, side: THREE.DoubleSide }), readMat = new THREE.MeshBasicMaterial({ map: paperMat.map, side: THREE.DoubleSide, color: 0xd8b98c }), list = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.292), paperMat), home = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, live.list.ry)), away = new THREE.Vector3(live.list.x, live.list.y, live.list.z); list.position.copy(away); list.quaternion.copy(home); list.receiveShadow = true; scene.add(list);
@@ -79,7 +83,7 @@ export function createInterior({ renderer, onStep, body }) {
   const torch = new THREE.SpotLight(0xf6f3e2, 0, 22, 0.42, 0.75, 1.3), halo = new THREE.SpotLight(0xdfe6d6, 0, 14, 0.85, 1, 1.5); halo.target = torch.target; scene.add(torch, halo, torch.target);
   const level = () => (walker.p.y < -0.9 ? 'cellar' : walker.p.y > 1.75 ? 'upper' : 'ground'); let now = null;
   // En la planta baja la última se turna: el escritorio, la bajada al sótano o el baño, según por dónde andes
-  const wanted = () => { const f = level(), p = walker.p, down = doors.find((d) => d.id === 'cellar'); return f === 'ground' ? [...SETS.ground, p.x < -1 && p.z > -8.4 && !(p.z < -6.1 && p.x > -3.05) ? 'desk' : (down.open > 0 && p.x > 0.4) || (p.x > 0.4 && p.x < 1.45 && p.z < -5.2) ? 'stairs' : 'wc'] : SETS[f]; };
+  const wanted = () => { const f = level(), p = walker.p, down = doors.find((d) => d.id === 'cellar'); return f === 'ground' ? [...SETS.ground, front.to || front.open > 0 ? 'porch' : p.x < -1 && p.z > -8.4 && !(p.z < -6.1 && p.x > -3.05) ? 'desk' : (down.open > 0 && p.x > 0.4) || (p.x > 0.4 && p.x < 1.45 && p.z < -5.2) ? 'stairs' : 'wc'] : SETS[f]; };
   function move(want) {
     now = want.join(); // las luces que siguen haciendo falta se quedan; las otras se mudan y se prenden de a poco
     const free = pool.filter((l) => !want.includes(l.userData.id)); for (const l of free) { l.userData.id = null; l.intensity = 0; l.userData.k = 0; }
@@ -88,18 +92,18 @@ export function createInterior({ renderer, onStep, body }) {
 
   /* Caminar */
   const near = [], walker = createWalker({ get walls() { return near; }, wood: (p) => p.y > DOWN + 0.4, ground: (x, z) => groundAt(x, z, walker ? walker.p.y : 0), inside() {} }, onStep);
-  const collect = () => { const y = walker.p.y; near.length = 0; for (const w of plan.walls) if (y >= w.y[0] && y < w.y[1]) near.push(w.s); for (const d of doors) if (d.open < 0.6 && y >= d.wall.y[0] && y < d.wall.y[1]) near.push(d.wall.s); };
+  const collect = () => { const y = walker.p.y; near.length = 0; for (const w of plan.walls) if (y >= w.y[0] && y < w.y[1]) near.push(w.s); for (const d of doors) if ((d.open < 0.6 || d === front) && y >= d.wall.y[0] && y < d.wall.y[1]) near.push(d.wall.s); };
   const v = new THREE.Vector3(), dir = new THREE.Vector3(), q0 = new THREE.Quaternion();
   const SPOTS = [
     ...doors.map((d) => ({ at: d.mid, far: 1.75, door: d })),
     { at: away, far: 1.9, id: 'list', text: 'E para leer la lista' }, { at: chores.bookAt, far: 1.9, id: 'book', text: 'E para leer la receta' }, ...kids.map((k) => ({ at: k.head, far: 1.9, id: k.id, kid: true, text: 'E para hablarle' })), { at: new THREE.Vector3(H(-0.84), 1.62, -4.98), far: 1.7, id: 'photos', text: 'E para mirar las fotos' }, { at: new THREE.Vector3(1.5, 1.5, -5.75), far: 1.5, id: 'phone', text: 'E para usar el teléfono' }, { at: new THREE.Vector3(6.2, DOWN + 0.95, -5.55), far: 2, id: 'tally', text: 'E para mirar la pared' },
   ];
   function H(x) { return x; }
-  function aimed() { if (dining) return null; if (holding) return { id: holding, text: sheets[holding].text }; camera.getWorldDirection(dir); let best = null, top = 0.86; for (const s of [...SPOTS, ...chores.spots]) { if (s.on && !s.on()) continue; v.copy(s.at).sub(camera.position); if (s.door) v.y *= 0.35; const l = v.length(); if (l > s.far) continue; const k = v.normalize().dot(dir) + (l < 0.9 && s.door ? 0.12 : 0); if (k > top) { top = k; best = s; } } if (!best) return null; if (best.door) return { ...best, id: best.door.id, text: best.door.to ? 'E para cerrar' : 'E para abrir' }; if (best.act) return { ...best, text: best.text() }; if (best.kid && chores.calling) return { ...best, text: chores.told(best.id) ? 'Ya va' : `E para avisarle a ${best.id === 'nene' ? 'Noah' : 'Emily'}` }; return best; }
+  function aimed() { if (dining) return null; if (holding) return { id: holding, text: sheets[holding].text }; camera.getWorldDirection(dir); let best = null, top = 0.86; for (const s of [...SPOTS, ...chores.spots]) { if (s.on && !s.on()) continue; if (s.door === front && front.open > 0.4 && chores.hands) continue; v.copy(s.at).sub(camera.position); if (s.door) v.y *= 0.35; const l = v.length(); if (l > s.far) continue; const k = v.normalize().dot(dir) + (l < 0.9 && s.door ? 0.12 : 0); if (k > top) { top = k; best = s; } } if (!best) return null; if (best.door) return { ...best, id: best.door.id, text: best.door.to ? 'E para cerrar' : 'E para abrir' }; if (best.act) return { ...best, text: best.text() }; if (best.kid && chores.calling) return { ...best, text: chores.told(best.id) ? 'Ya va' : `E para avisarle a ${best.id === 'nene' ? 'Noah' : 'Emily'}` }; return best; }
   // Tecla E. Devuelve qué pasó, para el sonido y lo que dice el personaje
   function use() {
     const s = aimed(); if (!s) return null; if (sheets[s.id]) { holding = holding ? null : s.id; walker.release(); return { what: holding ? 'read' : 'drop', id: s.id }; } if (s.act) { s.act(); return { what: 'chore' }; } if (s.kid && chores.calling) { if (chores.told(s.id)) return null; chores.tell(s.id); return { what: 'call', id: s.id }; } if (!s.door) return { what: s.id };
-    const d = s.door; if (d.id === 'front' || d.id === 'tunnel') return { what: d.id }; d.to = d.to ? 0 : 1; return { what: d.to ? 'open' : 'close', id: d.id };
+    const d = s.door; if ((d === front && !d.to && chores.hands?.kind !== 'bag') || d.id === 'tunnel') return { what: d.id }; d.to = d.to ? 0 : 1; return { what: d.to ? 'open' : 'close', id: d.id };
   }
 
   let w0 = null; const flick = (t) => 0.86 + 0.09 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 15.7 + 1) * Math.sin(t * 3.3);

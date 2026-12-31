@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { canvas, tex } from './textures.js';
 import { pbr, upright } from './pbr.js';
-import { handGeometry } from './hand.js';
+import { handGeometry, pinchGeometry, PINCH } from './hand.js';
 import { woman } from './woman.js';
 
 const PI = Math.PI, TAU = PI * 2, { sin, cos, abs, min, max, exp, hypot, floor } = Math;
@@ -31,7 +31,7 @@ const UP = 0.285, FORE = 0.255, THIGH = 0.43, SHIN = 0.41, TILT = 0.15; // largo
 
 /* Mallas con peso por hueso */
 function bag() { return { pos: [], nor: [], uv: [], col: [], si: [], sw: [], idx: [] }; }
-const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'upL', 'foL', 'haL', 'upR', 'foR', 'haR', 'lamp', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR'], ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
+const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'upL', 'foL', 'haL', 'upR', 'foR', 'haR', 'lamp', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR', 'openL', 'pinchL'], ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 function weigh(b, w) { const e = Object.entries(w).filter((x) => x[1] > 0.001).sort((p, q) => q[1] - p[1]).slice(0, 4), s = e.reduce((a, x) => a + x[1], 0); for (let i = 0; i < 4; i++) { b.si.push(e[i] ? ID[e[i][0]] : 0); b.sw.push(e[i] ? e[i][1] / s : 0); } }
 // Superficie de nu x nv puntos: f(u, v) devuelve { p, w, c, uv }. closed une el primer y el último borde.
 function grid(b, nu, nv, f, closed) {
@@ -179,13 +179,15 @@ function faceMap(kind) { if (kind === 'nena' || kind === 'nene') return childFac
 }
 
 export function createBody(kind, { hands = true } = {}) {
+  const held = { size: 1, turn: new THREE.Quaternion() }, gap = new THREE.Vector3(), shoulder = new THREE.Vector3();
   const L = LOOK[kind], other = kind === 'otro', girl = kind !== 'pibe', k0 = L.tall / 1.8, G = L.girth, S = L.shoulder;
-  const group = new THREE.Group(), inner = new THREE.Group(); if (!L.kid) inner.scale.setScalar(k0); group.add(inner);
+  const group = new THREE.Group(), inner = new THREE.Group(); group.add(inner);
   const dir = (k) => [k * sin(TILT), -cos(TILT), 0], arm = (k, s, z = 0) => { const d = dir(k); return [k * S + d[0] * s, 1.435 + d[1] * s, z]; };
   // Huesos
   const at = { hips: [0, 0.93, 0], spine: [0, 1.06, 0], chest: [0, 1.24, 0], neck: [0, 1.49, -0.01], head: [0, 1.575, 0], thL: [0.09, 0.93, 0], thR: [-0.09, 0.93, 0] }, parent = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
   at.lamp = arm(-1, UP + FORE + 0.082).map((v, i) => v + (i ? 0 : 0.031)); parent.lamp = 'haR';
   for (const [s, k] of [['L', 1], ['R', -1]]) { at['up' + s] = arm(k, 0); at['fo' + s] = arm(k, UP); at['ha' + s] = arm(k, UP + FORE); at['sh' + s] = [k * 0.09, 0.93 - THIGH, 0]; at['ft' + s] = [k * 0.09, 0.93 - THIGH - SHIN, 0]; Object.assign(parent, { ['up' + s]: 'chest', ['fo' + s]: 'up' + s, ['ha' + s]: 'fo' + s, ['th' + s]: 'hips', ['sh' + s]: 'th' + s, ['ft' + s]: 'sh' + s }); }
+  for (const n of ['openL', 'pinchL']) { at[n] = at.haL; parent[n] = 'haL'; } // la mano izquierda suelta y la que pellizca la llave: se ve una sola
   const J = {}; for (const n of NAMES) { const b = (J[n] = new THREE.Bone()); b.name = n; const p = parent[n]; b.position.set(...at[n].map((v, i) => v - (p ? at[p][i] : 0))); (p ? J[p] : inner).add(b); }
   const eyes = [];
   inner.updateMatrixWorld(true); const skeleton = new THREE.Skeleton(NAMES.map((n) => J[n]));
@@ -222,7 +224,8 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     }
     const hm = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-d[0], -d[1], -d[2]), new THREE.Vector3(-k, 0, 0)).setPosition(...arm(k, UP + FORE)); // palma hacia el cuerpo, pulgar adelante
     const b0 = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(); hm.extractBasis(b0, b1, b2); if (b0.clone().cross(b1).dot(b2) < 0) hm.makeBasis(b0.negate(), b1, b2).setPosition(...arm(k, UP + FORE));
-    if (hands) solid(skin, handGeometry(k < 0 ? 0.92 : 0.42, k > 0 ? -1 : 1, girl ? 0.9 : 1.02, k < 0 ? 0.9 : 0.3), hm, 'ha' + s);
+    if (hands) solid(skin, handGeometry(k < 0 ? 0.92 : 0.42, k > 0 ? 1 : -1, girl ? 0.9 : 1.02, k < 0 ? 0.9 : 0.3), hm, k > 0 ? 'openL' : 'haR');
+    if (hands && k > 0) { solid(skin, pinchGeometry(girl ? 0.9 : 1.02), hm, 'pinchL'); held.size = girl ? 0.9 : 1.02; held.turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0))).invert(); }
     // Pierna del jean
     const leg = (y) => { const a = smooth(0.93 - THIGH + 0.06, 0.93 - THIGH - 0.06, y), b = smooth(0.15, 0.09, y), c = smooth(0.95, 0.84, y); return { hips: 1 - c, ['th' + s]: c * (1 - a), ['sh' + s]: a * (1 - b * 0.35), ['ft' + s]: a * b * 0.35 }; }, th0 = girl ? 0.92 : 1, sl = girl ? 0.86 : 1;
     const P = (x, y, z, rx, rz, sh = 1) => ({ p: [k * x, y, z], r: [rx, rz], w: leg(y), s: sh, e: 2.1 });
@@ -269,7 +272,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
       loft(top, [{ p: [k * (S - 0.085), nena ? 1.378 : 1.388, -0.008], r: [0.042, 0.066], d: [k, -0.25, 0], w: { chest: 1 } }, { p: [k * (S - 0.03), nena ? 1.372 : 1.384, -0.006], r: [0.046, 0.066], d: [k * 0.9, -0.62, 0], w: { chest: 0.85, ['up' + s]: 0.15 } }, A(0.05, 0.045, 0.06), B(0.13, 0.044, 0.053), B(UP, 0.042, 0.047), B(0.4, 0.043, 0.047), ...(nena ? [B(0.5, 0.044, 0.049), B(0.575, 0.043, 0.049), B(0.6, 0.034, 0.041, 0.85), B(0.67, 0.033, 0.041), B(0.678, 0.029, 0.037, 0.6), B(0.65, 0.02, 0.03, 0.12), B(0.6, 0.004, 0.004, 0.05)] : [B(0.485, 0.042, 0.044), B(0.505, 0.03, 0.032, 0.8), B(0.51, 0.026, 0.027, 0.5)])], { n: nena ? 76 : 54, seg: 34, uv: [3, 5], warp: (th, l) => 0.0045 * around(th, 1.4, l * 15, 5 + k) + 0.005 * sin(l * 90 + 2.2 * sin(th + k)) * bump(l - 0.41, 0.075) + (nena ? 0.006 * sin(l * 105 + 1.8 * sin(th * 2)) * bump(l - 0.6, 0.075) + 0.002 * sin(th * 22) * smooth(0.68, 0.7, l) : 0) });
       if (!nena) loft(trim, [A(0.498, 0.03, 0.032, 0.7), A(0.505, 0.0305, 0.0325), A(0.545, 0.028, 0.029), A(0.549, 0.024, 0.025, 0.5), A(0.53, 0.021, 0.021, 0.25)], { n: 10, seg: 44, uv: [3, 6], warp: (th) => 0.001 * sin(th * 24) });
       if (!nena) loft(skin, [A(0.46, 0.021, 0.021, 0.6), A(0.53, 0.0195, 0.0172), A(0.553, 0.0185, 0.0148)], { n: 6, seg: 18 });
-      const hm = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-d[0], -d[1], -d[2]), new THREE.Vector3(-k, 0, 0)).setPosition(...arm(k, UP + FORE)), b0 = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(); hm.extractBasis(b0, b1, b2); if (b0.clone().cross(b1).dot(b2) < 0) hm.makeBasis(b0.negate(), b1, b2).setPosition(...arm(k, UP + FORE)); if (!nena) solid(skin, handGeometry(0.32, k > 0 ? -1 : 1, 0.8, 0.25), hm, 'ha' + s);
+      const hm = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-d[0], -d[1], -d[2]), new THREE.Vector3(-k, 0, 0)).setPosition(...arm(k, UP + FORE)), b0 = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(); hm.extractBasis(b0, b1, b2); if (b0.clone().cross(b1).dot(b2) < 0) hm.makeBasis(b0.negate(), b1, b2).setPosition(...arm(k, UP + FORE)); if (!nena) solid(skin, handGeometry(0.32, k > 0 ? 1 : -1, 0.8, 0.25), hm, 'ha' + s);
       const leg = (y) => { const a = smooth(0.93 - THIGH + 0.06, 0.93 - THIGH - 0.06, y), b = smooth(0.14, 0.08, y), c = smooth(0.95, 0.84, y); return { hips: 1 - c, ['th' + s]: c * (1 - a), ['sh' + s]: a * (1 - b * 0.4), ['ft' + s]: a * b * 0.4 }; }, P = (y, rx, rz, z = 0, sh = 1) => ({ p: [k * 0.09, y, z], r: [rx, rz], w: leg(y), s: sh, e: 2.05 });
       if (nena) { // calzas y medias de lana caídas
         loft(trim, [P(0.9, 0.074, 0.096), P(0.8, 0.072, 0.086), P(0.65, 0.06, 0.068), P(0.5, 0.05, 0.055, 0.004), P(0.36, 0.047, 0.051, -0.006), P(0.2, 0.038, 0.042, -0.004)], { n: 40, seg: 30, uv: [3, 4], warp: (t, l) => 0.003 * sin(l * 75 + 2.4 * sin(t + k)) * bump(l - 0.42, 0.1) });
@@ -401,14 +404,21 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     chair() { J.hips.position.y = 0.1; J.hips.rotation.set(0, 0, 0); J.spine.rotation.x = 0.08; J.chest.rotation.x = 0.06; for (const [s, k] of [['L', 1], ['R', -1]]) { J['th' + s].rotation.set(-1.5, k * 0.02, k * 0.08); J['sh' + s].rotation.x = 1.42; J['ft' + s].rotation.set(0.25, 0, 0); J['up' + s].rotation.set(-0.72, 0, k * 0.12); J['fo' + s].rotation.set(-0.95, k * -0.35, 0); J['ha' + s].rotation.set(0.1, 0, 0); } },
     // Sentado al volante: piernas hacia los pedales
     sit() { J.hips.position.y = 0.09; J.hips.rotation.x = -0.24; J.spine.rotation.x = 0.06; J.chest.rotation.x = 0.08; for (const [s, k] of [['L', 1], ['R', -1]]) { J['th' + s].rotation.set(-1.22, k * -0.06, k * 0.1); J['sh' + s].rotation.x = 0.82; J['ft' + s].rotation.x = 0.1; } },
+    // Mano izquierda con la llave: on elige qué mano se ve. grip(p, q): dónde está la cabeza de la llave y cómo gira la mano (x pulgar, y muñeca, z palma)
+    pinch(on) { J.pinchL.scale.setScalar(on ? 1 : 1e-4); J.openL.scale.setScalar(on ? 1e-4 : 1); },
+    // La mano pivotea sobre la llave para quedar en línea con el brazo
+    wristFor(p, q, out) { J.upL.getWorldPosition(v0); v0.y -= 0.12; v0.sub(p).negate(); v1.set(1, 0, 0).applyQuaternion(q); v0.addScaledVector(v1, -v0.dot(v1)).normalize(); v2.set(0, -1, 0).applyQuaternion(q); const a = v2.angleTo(v0); if (a > 0.6) v0.lerpVectors(v2, v0, 0.6 / a).normalize(); q.premultiply(q0.setFromUnitVectors(v2, v0)); return out.copy(PINCH).multiplyScalar(-held.size).applyQuaternion(q).add(p); },
+    turnHand(q, k = 1) { J.foL.updateWorldMatrix(true, false); J.foL.getWorldQuaternion(q0).invert(); q1.copy(q).multiply(held.turn); J.haL.quaternion.slerp(q0.multiply(q1), k); },
     // Lleva la muñeca a un punto del mundo, con el codo hacia abajo y afuera
-    reach(s, target, out = 0.5) {
-      const up = J['up' + s], fo = J['fo' + s], k = s === 'L' ? 1 : -1, P = J.chest; P.updateWorldMatrix(true, false); const T = P.worldToLocal(v0.copy(target)).sub(up.position), sc = 1, D = min(T.length() / sc, UP + FORE - 0.002); T.normalize();
-      const a = Math.acos(min(1, max(-1, (UP * UP + D * D - FORE * FORE) / (2 * UP * D)))), pole = v1.set(k * out, -1, -0.25); pole.addScaledVector(T, -pole.dot(T)).normalize();
+    // `lean`: si el brazo no llega, adelanta el hombro
+    reach(s, target, out = 0.5, lean = false) {
+      const up = J['up' + s], fo = J['fo' + s], k = s === 'L' ? 1 : -1, P = J.chest; P.updateWorldMatrix(true, false); const T = P.worldToLocal(v0.copy(target)).sub(s === 'L' ? shoulder : up.position), F = FORE * fo.scale.y; if (s === 'L') { up.position.copy(shoulder); const far = T.length() - UP - F + 0.004; if (lean && far > 0) { up.position.addScaledVector(gap.copy(T).normalize(), min(far, 0.1)); T.sub(gap.multiplyScalar(min(far, 0.1))); } } const D = min(T.length(), UP + F - 0.002); T.normalize();
+      const a = Math.acos(min(1, max(-1, (UP * UP + D * D - F * F) / (2 * UP * D)))), pole = v1.set(k * out, -1, -0.25); pole.addScaledVector(T, -pole.dot(T)).normalize();
       const d1 = v2.copy(T).multiplyScalar(cos(a)).addScaledVector(pole, sin(a)), d2 = v3.copy(T).multiplyScalar(D).addScaledVector(d1, -UP).normalize(); up.quaternion.copy(q0.setFromUnitVectors(rest[s], d1)); fo.quaternion.setFromUnitVectors(rest[s], d2.applyQuaternion(q1.copy(q0).invert()));
     },
   };
-  api.pose({}); return api;
+  shoulder.copy(J.upL.position);
+  api.pinch(false); api.pose({}); return api;
 }
 function twin(o) { const { roughness, ...p } = o, full = new THREE.MeshStandardMaterial(o), simple = new THREE.MeshLambertMaterial(p); full.userData.simple = simple; simple.userData.full = full; return full; }
 const lit = (o) => { const m = twin(o); upright(m); upright(m.userData.simple); return m; }; // el pelo se ilumina igual de los dos lados

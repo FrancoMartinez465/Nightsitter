@@ -104,10 +104,18 @@ kbd{display:inline-block;min-width:26px;padding:1px 7px;margin-right:4px;border:
 [data-view=play]:not([data-note]) #tasks.on{opacity:1;visibility:visible}
 #tasks h2{margin:0 0 6px;font:400 24px/1.2 Mansalva,cursive;color:#e3b06a}
 #tasks ul{margin:0;padding:0;list-style:none}
-#tasks li{padding:2px 0}
-#tasks li.done{color:var(--dim);text-decoration:line-through}
-#tasks b{margin-left:10px;color:#e3b06a;font-weight:600}
+#tasks li{padding:3px 0 3px 16px;border-left:2px solid #ffffff24;margin:5px 0;overflow:hidden;transition:opacity .7s,height .7s,margin .7s,padding .7s}
+#tasks li.now{border-color:#e3b06a}
+#tasks b{display:inline-block;margin-left:10px;color:#e3b06a;font-weight:600;font-variant-numeric:tabular-nums}
+#tasks b:empty,#tasks i:empty{display:none}
+#tasks b.up{animation:bump .5s}
+@keyframes bump{35%{transform:scale(1.28)}}
 #tasks i{display:block;font-style:normal;color:var(--dim);font-size:15px}
+#tasks li.now i{color:#d8d2c2}
+#tasks li.done{border-color:transparent;color:var(--dim)}
+#tasks li.done span{text-decoration:line-through}
+#tasks li.gone{opacity:0;height:0!important;margin:0;padding-top:0;padding-bottom:0}
+@media (prefers-reduced-motion:reduce){#tasks b.up{animation:none}#tasks li{transition:none}}
 #prompt{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:6px 16px;background:#060807b3;border-radius:6px;font-weight:600}
 #prompt:empty{display:none}
 [data-note] #prompt{left:auto;right:5vw;top:50%;transform:none}

@@ -107,7 +107,7 @@ function lock() {
 }
 function pause() { if (view !== 'play' && view !== 'drive') return; stage.walker.release(); if (driving) { audio.hushVoice(); audio.carSpeed(0, false, true); talk(null); said = -2; } audio.effort(0); $('#prompt').textContent = hint = ''; $('#keys').classList.remove('on'); audio.simmer('boil', 0); audio.simmer('fry', 0); go('pause'); if (document.pointerLockElement) document.exitPointerLock(); }
 function resume() { audio.click(); go(mode()); lock(); if (walking) showKeys(4000); }
-function leaveWalk() { body.removeAttribute('data-inside'); audio.indoors(false); audio.simmer('boil', 0); audio.simmer('fry', 0); $('#tasks').classList.remove('on'); hint = ''; walking = driving = false; doorAt = -1; body.removeAttribute('data-note'); clearTimeout(timer); talk(null); audio.hushVoice(); audio.car(false); audio.hush(false); audio.effort(0); blocked = false; stage.stopWalk(); $('#prompt').textContent = ''; $('#keys').classList.remove('on'); if (document.pointerLockElement) document.exitPointerLock(); }
+function leaveWalk() { body.removeAttribute('data-inside'); audio.indoors(false); audio.simmer('boil', 0); audio.simmer('fry', 0); hideTasks(true); hint = ''; walking = driving = false; doorAt = -1; body.removeAttribute('data-note'); clearTimeout(timer); talk(null); audio.hushVoice(); audio.car(false); audio.hush(false); audio.effort(0); blocked = false; stage.stopWalk(); $('#prompt').textContent = ''; $('#keys').classList.remove('on'); if (document.pointerLockElement) document.exitPointerLock(); }
 // Las notas del árbol y de la puerta. Cada paso es una E: agarrar, leer, guardar o dar vuelta, y usar lo que había.
 const STEPS = { tree: ['E para agarrar la nota', 'E para guardar la nota', 'E para agarrar la linterna'], door: ['E para agarrar la nota', 'E para dar vuelta la hoja', 'E para agarrar la llave', 'E para abrir con la llave'] };
 const stepText = (n) => STEPS[n === stage.first ? 'tree' : 'door'][n.st.step], F_HINT = 'F para prender la linterna';
@@ -137,10 +137,20 @@ async function enterHouse() {
   beats.later(2.2, () => say('¡Hola! Ya llegué.', 2600)); beats.later(6.5, () => say('Qué calentito que está acá. La lista tiene que estar en el comedor.', 4200));
 }
 // Los quehaceres le avisan a la pantalla qué se dijo, qué sonó y qué falta
-let tasksTimer = 0;
-function hostChores() { $('#tasks').classList.remove('on'); stage.indoors.chores.host = { sfx: audio.sfx, simmer: audio.simmer, caption, say: (text, ms) => say(text, ms), changed() { const c = stage.indoors.chores; drawTasks(); if (c.state.seen) showTasks(7000); }, dinner }; }
-function drawTasks() { $('#tasks ul').replaceChildren(...stage.indoors.chores.tasks().map((q) => { const li = document.createElement('li'); li.className = q.done ? 'done' : ''; li.textContent = q.t; if (q.n) { const b = document.createElement('b'); b.textContent = q.n; li.append(b); } if (q.sub) { const i = document.createElement('i'); i.textContent = q.sub; li.append(i); } return li; })); }
-function showTasks(ms) { $('#tasks').classList.add('on'); clearTimeout(tasksTimer); tasksTimer = setTimeout(() => $('#tasks').classList.remove('on'), ms); }
+// El listado aparece al leer la nota y queda. Lo que se completa se tacha y al ratito se va
+let folded = false, taskTimers = []; const rows = new Map();
+function hostChores() { hideTasks(true); stage.indoors.chores.host = { gust(on) { audio.draft(on); audio.creakDoor(); if (!on) setTimeout(() => audio.shut(), 750); }, sfx: audio.sfx, simmer: audio.simmer, caption, say: (text, ms) => say(text, ms), changed: drawTasks, dinner }; }
+function hideTasks(clean) { $('#tasks').classList.remove('on'); if (!clean) return; folded = false; taskTimers.forEach(clearTimeout); taskTimers = []; rows.clear(); $('#tasks ul').replaceChildren(); }
+function drawTasks() {
+  const c = stage.indoors.chores; if (!c.state.seen) return; const ul = $('#tasks ul'), list = c.tasks(); let prev = null;
+  for (const q of list) {
+    let li = rows.get(q.id); if (li === 'gone') continue;
+    if (!li) { li = document.createElement('li'); for (const k of ['span', 'b', 'i']) li.append(document.createElement(k)); rows.set(q.id, li); prev ? prev.after(li) : ul.prepend(li); }
+    prev = li; const [a, b, i] = li.children; a.textContent = q.t; if (b.textContent !== q.n) { b.textContent = q.n; if (b.dataset.n) { b.classList.remove('up'); void b.offsetWidth; b.classList.add('up'); } b.dataset.n = 1; } i.textContent = q.sub; li.classList.toggle('now', q.on);
+    if (q.done && !li.classList.contains('done')) { li.classList.add('done'); const id = q.id; taskTimers.push(setTimeout(() => { li.style.height = li.offsetHeight + 'px'; void li.offsetWidth; li.classList.add('gone'); }, 3600), setTimeout(() => { li.remove(); rows.set(id, 'gone'); drawTasks(); }, 4400)); }
+  }
+  const left = list.some((q) => rows.get(q.id) !== 'gone'); $('#tasks').classList.toggle('on', left && !folded);
+}
 const CALLS = { nene: ['¡Milanesas! ¡Ya voy!', 2600], nena: ['¿Ya está? Qué rico olor. Ahora bajo.', 3200] };
 // La cena, sentados los tres. Fundido a negro para sentarse y para levantarse
 function dinner() {
@@ -151,7 +161,8 @@ function dinner() {
 const LOOK = { front: 'Mejor la dejo cerrada con llave.', tunnel: 'Está trabada del otro lado.', photos: 'Qué linda familia. Tienen fotos en todos lados.', phone: 'No tiene tono.', nene: ['nene', 'Estoy dibujando la casa. ¿Querés ver?'], nena: ['nena', '¡Hola! Yo soy Emily. Él es Noah, está abajo.'], tally: 'Rayitas. Alguien estuvo contando algo.' };
 function useInside() {
   const u = stage.indoors.use(); if (!u) return; $('#prompt').textContent = hint = '';
-  if (u.what === 'open') { audio.click(); audio.creakDoor(); } else if (u.what === 'close') { audio.creakDoor(); setTimeout(() => audio.shut(), 750); } else if (u.what === 'read' || u.what === 'drop') { audio.rustle(); caption('[papel]', 1500); if (u.id === 'list' && u.what === 'drop') { stage.indoors.chores.state.seen = true; drawTasks(); showTasks(12000); } }
+  if (u.id === 'front') audio.draft(u.what === 'open');
+  if (u.what === 'open') { audio.click(); audio.creakDoor(); } else if (u.what === 'close') { audio.creakDoor(); setTimeout(() => audio.shut(), 750); } else if (u.what === 'read' || u.what === 'drop') { audio.rustle(); caption('[papel]', 1500); if (u.id === 'list') { stage.indoors.chores.state.seen = true; drawTasks(); } }
   else if (u.what === 'chore') { /* suena y habla sola */ } else if (u.what === 'call') { const [text, ms] = CALLS[u.id]; beats.say(text, ms, { who: u.id, urgent: true }); }
   else if (Array.isArray(LOOK[u.what])) beats.say(LOOK[u.what][1], 3400, { who: LOOK[u.what][0], urgent: true });
   else { if (u.what === 'front' || u.what === 'tunnel') audio.bolt(); if (u.what === 'phone') audio.click(); say(LOOK[u.what], 3400); }
@@ -232,7 +243,7 @@ addEventListener('keydown', (e) => {
   if (view === 'play') {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') return pause();
-    if (e.code === 'Tab' && stage.indoors) { e.preventDefault(); drawTasks(); return showTasks(8000); }
+    if (e.code === 'Tab' && stage.indoors) { e.preventDefault(); if (e.repeat) return; if (!stage.indoors.chores.state.seen) return say('Primero tendría que leer la lista. Está en el comedor.', 3000); folded = !folded; return drawTasks(); }
     if (e.code === 'KeyF' && !stage.armed && !stage.indoors) return; if (e.code === 'KeyF' && !e.repeat && blocked) audio.click(); else if (e.code === 'KeyF' && !e.repeat) { torch = stage.state.torchOn = !torch; audio.click(); $('#prompt').textContent = ''; }
     if (e.code === 'KeyE' && !e.repeat && stage.indoors) return useInside();
     if (e.code === 'KeyE' && !e.repeat && stage.using()) return useNote(stage.using());

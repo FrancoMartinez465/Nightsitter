@@ -324,9 +324,9 @@ export async function createScene(canvas, reduced, onStep) {
   }
 
   // Mientras lee la nota o abre, el cuerpo se acomoda solo frente a la puerta
-  const holdA = new THREE.Quaternion(), holdB = new THREE.Quaternion();
+  const gripAt = new THREE.Vector3(), holdA = new THREE.Quaternion(), holdB = new THREE.Quaternion();
   function toDoor(dt) {
-    const w = walker.p, open = note.st.step === 4, k = 1 - Math.exp(-dt * 3.2), [x, z] = world(open ? 0.62 : 0.25, open ? 0.8 + 0.3 * note.st.open : 1.22), turn = house.rotation.y - w.yaw + (open ? -0.12 * (1 - note.st.open) : 0);
+    const w = walker.p, open = note.st.step === 4, k = 1 - Math.exp(-dt * 3.2), [x, z] = world(open ? 0.9 - 0.28 * smooth(0, 0.5, note.st.open) : 0.25, open ? 0.54 + 0.56 * note.st.open : 1.22), turn = house.rotation.y - w.yaw + (open ? 0.14 * (1 - note.st.open) : 0);
     w.x += (x - w.x) * k; w.z += (z - w.z) * k; w.y += (walker.ground(w.x, w.z) - w.y) * k; w.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k; w.pitch += ((open ? -0.42 * (1 - smooth(0, 0.5, note.st.open)) : -0.03) - w.pitch) * k; w.eye += ((open ? 1.62 - 0.3 * (1 - smooth(0, 0.3, note.st.open)) : 1.62) - w.eye) * k; w.crouched = w.moving = w.running = false; w.vx = w.vz = 0; w.bob += -w.bob * k; w.pace += -w.pace * k; w.side += -w.side * k; w.tired += -w.tired * dt * 0.25; w.energy = Math.min(1, w.energy + dt * 0.1);
   }
 
@@ -376,7 +376,7 @@ export async function createScene(canvas, reduced, onStep) {
       embody(camera, w, t, dt, breathe); scares.update(dt, w, s);
       moon.target.position.set(w.x, w.y, w.z - 2); moon.position.copy(moon.target.position).addScaledVector(MOON, 1.7); moon.shadow.needsUpdate = true; torch.shadow.needsUpdate = torch.castShadow; stalk(t, dt);
       camera.updateMatrixWorld(); note.update(s.paused ? 0 : dt, camera, s.light, s.houseLit ? 1 : 0); first.update(s.paused ? 0 : dt, camera, 0, 1.15); people[me].meshes.metal.visible = first.st.step === 3 && first.st.t > 0.98;
-      { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, 0.45); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); } }
+      { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v), me2 = people[me]; me2.pinch(note.turning && k > 0.02 && note.st.t < 3.4); if (note.turning) me2.wristFor(gripAt.copy(v), note.gq, v); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, 0.45, note.turning); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); if (note.turning) me2.turnHand(note.gq, k); } }
     }
     camera.updateMatrixWorld(); sky.position.copy(camera.position); trail.update(camera.position.z, t, reduced); if (s.walking) { lowY += (w.y - lowY) * (1 - Math.exp(-dt * 1.5)); heaven.low(0.03, lowY - 0.3); }
 
