@@ -8,6 +8,7 @@ import { createWalker } from '../walk.js';
 import { createBuilder } from './build.js';
 import { createPlan, groundAt, UP, DOWN } from './plan.js';
 import { furnish } from './furniture.js';
+import { createOutside } from './outside.js';
 
 const C = THREE.Color, smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -20,7 +21,7 @@ function materials() {
     paperHall: map(I.wallpaper('#66694c', '#454d35', '#8d8156', '#7d7b58', 8), 1.6), paperDining: map(I.wallpaper('#2f4038', '#48594a', '#7e6b4a', '#5f6d54', 8), 1.6), paperKids: map(I.wallpaper('#b3b29c', '#8a9a88', '#b58470', '#8f9a86', 8), 1.4), paperParents: map(I.wallpaper('#7d5f4c', '#5c4537', '#9c7c60', '#91745a', 8), 1.6), tile: map(I.tiles('#cdd2bd', '', '#8b8a76'), 0.6, { roughness: 0.35 }), tileFloor: map(I.tiles('#c9c5b0', '#4a564c', '#5a5848', 4, true), 0.9, { roughness: 0.45 }), kitchenFloor: map(I.tiles('#a8593c', '#8f4a32', '#4c3626', 4, true), 1.15, { roughness: 0.6 }), weave: map(I.weave(), 0.3), tweed: map(I.plaid('#5d5138', [[0.1, 0.2, '#3c3a28', 0.5], [0.6, 0.12, '#7a3a26', 0.5], [0.45, 0.03, '#b59a62', 0.55], [0.85, 0.03, '#b59a62', 0.4]]), 0.34, { roughness: 0.95 }), gingham: map(I.plaid('#cfc3a2', [[0, 0.25, '#8a3226', 0.55], [0.5, 0.25, '#8a3226', 0.55]]), 0.13, { roughness: 0.95, side: THREE.DoubleSide }), blanket: map(I.plaid('#7a2a20', [[0, 0.3, '#1f1c1a', 0.6], [0.6, 0.12, '#1f1c1a', 0.6], [0.45, 0.02, '#c9b27a', 0.7]]), 0.4, { roughness: 1, side: THREE.DoubleSide }), braid: map(I.braid(['#7a3b2c', '#b09a6c', '#3f5360', '#6a6a48', '#a88a5a']), 0, { roughness: 1, alphaTest: 0.5 }), quilt1: map(I.quilt(['#6b8390', '#c9b98e', '#8a4a3a', '#3f5866', '#a58a5c']), 0.8, two), quilt2: map(I.quilt(['#9a5a44', '#d0bd90', '#6d7a52', '#b98a4a', '#7a3e34']), 0.8, two), quilt3: map(I.quilt(['#54382c', '#8e6f4c', '#6a4636', '#a68a5e', '#3e2c26']), 0.9), runner: map(I.stripes('#b7a47c', '#7a2e24'), 0, { roughness: 0.95 }), runnerUp: map(I.rug(440, 2200, '#2e3b40', '#5a2a22', '#a58b58', '#45565a'), 0, { roughness: 0.96, alphaTest: 0.5 }), mat: map(I.stripes('#8a7a5a', '#4a3a2a'), 0, { roughness: 1 }), landscape: map(I.landscape(), 0, { roughness: 0.45 }), clock: map(I.clock(), 0, { roughness: 0.3 }), crayon1: map(I.crayon(1), 0), crayon2: map(I.crayon(2), 0), mirror: map(I.mirrorFog(), 0, { roughness: 0.12, metalness: 0.2 }),
     tally: map(I.tally(), 0, { transparent: true, depthWrite: false }), web: map(I.web(), 0, { transparent: true, depthWrite: false, ...two }), curtain: map(T.curtain(), 0, { color: 0xb59a72, ...two }), curtainGreen: map(T.curtain(), 0, { color: 0x6b7d60, ...two }), curtainKids: map(T.curtain(), 0, { color: 0xc0a08a, ...two }), shower: map(T.curtain(), 0, { color: 0xd8d8c4, ...two }),
     iron: std(0x2a2927, 0.55, 0.6), brass: std(0xb08a4a, 0.35, 0.75), wire: std(0xb08a4a, 0.4, 0.6), chrome: std(0xb9bcba, 0.22, 0.85), silver: std(0xc4c0b4, 0.28, 0.8), copper: std(0xb06a42, 0.35, 0.75), china: std(0xe9e4d4, 0.22, 0, two), chinaBlue: std(0x7f95a2, 0.25, 0, two), chinaDark: std(0x9a978a, 0.3), blue: std(0x4a6478, 0.3), ceramicBrown: std(0x6b4a30, 0.3), enamel: std(0x35483f, 0.3, 0.1, two), cream2: std(0xcfc6a4, 0.28, 0.05), antler: std(0xa8946c, 0.6), hide: wood('cotton', 0xc09468, 0.2), herb: std(0x5a5f38, 1), herb2: std(0x7a5a48, 1), fridge: std(0xd6d2b8, 0.3), bakelite: std(0x231c18, 0.25), rubber: std(0xffffff, 0.35), paint: std(0xffffff, 0.45), paper: std(0xd9cfb4, 0.95), soot: std(0x15110e, 0.98), black: std(0x0b0a09, 0.7, 0, two), wax: std(0xe4d8b4, 0.5), candle: std(0xe4d8b4, 0.5), eggs: std(0xd8b48c, 0.6), dolls: std(0xd9b896, 0.4), bread: std(0x9a6632, 0.8), cut: std(0xb98d58, 0.9), tv: std(0x4a3222, 0.45), screen: std(0x1c2421, 0.12), redPaint: std(0x8a2a20, 0.45, 0.2), carton: std(0x9a7a50, 0.95), roofToy: std(0x7a3428, 0.7), windowToy: std(0x3c4a50, 0.3), portHole: std(0x20282a, 0.12),
-    jar: std(0xffffff, 0.12, 0, { transparent: true, opacity: 0.82 }), glass: std(0xdfe6e2, 0.06, 0, { transparent: true, opacity: 0.22, depthWrite: false, ...two }), pane: std(0x6b7f86, 0.08, 0, { transparent: true, opacity: 0.12, depthWrite: false, ...two }),
+    jar: std(0xffffff, 0.12, 0, { transparent: true, opacity: 0.82 }), glass: std(0xdfe6e2, 0.06, 0, { transparent: true, opacity: 0.22, depthWrite: false, ...two }), pane: glow(0x5f6c70, 0.35, { transparent: true, opacity: 0.1, depthWrite: false, ...two }),
     shade: glow(0xffc98a, 0.95, two), shadeGreen: glow(0x7fae7c, 0.7, two), shadeRed: glow(0xf0a070, 0.8, two), bulb: glow(0xffe0a8, 3.4), ember: glow(0xffffff, 1.1, { map: I.embers() }), emberGlass: glow(0xffffff, 1.2, { map: I.embers() }), emberHot: glow(0xff6a1c, 2.2) };
   for (const [k, n] of [['whiteWood', 2.6], ['beadboard', 2.5], ['cupboard', 1.35], ['whitePlank', 1.9], ['white', 1.5]]) for (const m of [M[k], M[k].userData.simple]) m.color.multiplyScalar(n); // la madera pintada es más clara que la veta de abajo
   M.wire.userData.noShadow = M.candle.userData.noShadow = true; return M;
@@ -41,10 +42,7 @@ const L = {
 export function createInterior({ renderer, onStep, body }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 60); scene.background = new C(0x020303);
   const M = materials(), live = {}, b = createBuilder(scene), plan = createPlan(b, M); furnish(b, M, plan, live);
-  { // el monte del otro lado de cada ventana
-    const night = new THREE.MeshBasicMaterial({ map: I.forest(), color: 0xb0c4cc }); night.userData.noShadow = true;
-    for (const w of plan.windows) b.at(w.axis === 'x' ? w.c : w.at + w.out * 2.2, w.y + 0.55, w.axis === 'x' ? w.at + w.out * 2.2 : w.c, w.axis === 'x' ? (w.out > 0 ? Math.PI : 0) : w.out > 0 ? -Math.PI / 2 : Math.PI / 2, () => b.sheet(w.w + 6, (w.w + 6) / 2, night, 0, 0, 0, { whole: true }));
-  }
+  const outside = createOutside(scene, plan.windows); // el monte del otro lado de las ventanas
   b.done(); const parts = scene.children.filter((m) => m.userData.floor !== undefined);
 
   /* Los chicos: el nene sentado en la alfombra del living, la nena parada entre las dos camas. Siguen con la cabeza a quien entra. */
@@ -107,11 +105,12 @@ export function createInterior({ renderer, onStep, body }) {
     ready: () => renderer.compileAsync(scene, camera).catch(() => {}),
     // Para probar y sacar capturas
     put(x, y, z, yaw, pitch = 0) { walker.p.y = y; walker.reset(x, z, yaw); walker.p.pitch = pitch; },
-    quality(o) { const n = o.shadow > 2048 ? 1024 : o.shadow > 1024 ? 512 : 256; for (const l of pool) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.setScalar(n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } },
+    quality(o) { outside.quality(o.trees); const n = o.shadow > 2048 ? 1024 : o.shadow > 1024 ? 512 : 256; for (const l of pool) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.setScalar(n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } },
     resize(a) { camera.aspect = a; camera.updateProjectionMatrix(); },
     update(dt, t, s, reduced) {
       if (!s.paused) { collect(); if (holding) { const p = walker.p; p.vx = p.vz = 0; p.moving = p.running = false; p.bob *= 0.9; p.pitch += (-0.12 - p.pitch) * (1 - Math.exp(-dt * 5)); } else walker.update(dt, reduced); }
       { const want = wanted(); if (want.join() !== now) move(want); } { const y = walker.p.y; for (const m of parts) m.visible = m.userData.floor === 0 ? y < 0.6 : m.userData.floor === 2 ? y > -1.2 : true; }
+      outside.update(reduced ? 1 : t, walker.p.y);
       for (const k of kids) k.move(dt, reduced ? 1 : t, walker.p);
       let swing = false; for (const d of doors) if (d.open !== d.to) { d.open += Math.sign(d.to - d.open) * Math.min(Math.abs(d.to - d.open), dt * 1.15); d.root.rotation.y = d.base + (d.axis === 'x' ? -1 : 1) * d.side * 1.75 * smooth(0, 1, d.open) * (d.axis === 'x' ? 1 : 1); swing = true; }
       if (swing) for (const l of pool) if (l.userData.id && doors.some((d) => d.open !== d.to || d.open === d.to) && l.position.distanceTo(walker.p.x === undefined ? l.position : v.set(walker.p.x, walker.p.y + 1, walker.p.z)) < 5) l.shadow.needsUpdate = true;
