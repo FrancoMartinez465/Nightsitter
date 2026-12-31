@@ -9,6 +9,7 @@ import { createBuilder } from './build.js';
 import { createPlan, groundAt, UP, DOWN } from './plan.js';
 import { furnish } from './furniture.js';
 import { createOutside } from './outside.js';
+import { createChores } from './chores.js';
 
 const C = THREE.Color, smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -36,21 +37,24 @@ const flameMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite:
 const L = {
   fire: { p: [-1.72, 0.7, -3.95], c: 0xff9450, i: 10, d: 7.5 }, lamp: { p: [-5.5, 1.62, -1.65], c: 0xffd3a2, i: 5, d: 7 }, desk: { p: [-5.05, 1.2, -7.85], c: 0xffd9ae, i: 2.4, d: 4.5 }, hall: { p: [0.84, 2.12, -3.05], c: 0xffd2a0, i: 5, d: 7 }, dining: { p: [3.95, 1.92, -2.0], c: 0xffd8ac, i: 3, d: 7 }, kitchen: { p: [4.4, 1.93, -6.15], c: 0xffdfba, i: 8.5, d: 6.5 }, wc: { p: [-2.0, 1.85, -7.72], c: 0xffe6c8, i: 1.7, d: 3.4 }, stairs: { p: [0.92, 1.9, -7.35], c: 0xffd2a0, i: 2.6, d: 5 },
   up: { p: [-0.5, UP + 1.25, -1.3], c: 0xffd2a4, i: 4.4, d: 8 }, kids: { p: [3.75, UP + 1.0, -4.05], c: 0xffc898, i: 5, d: 7 }, bath: { p: [2.55, UP + 1.85, -5.1], c: 0xffe8cc, i: 2.8, d: 5 }, parents: { p: [-2.3, UP + 1.05, -7.9], c: 0xffcf9e, i: 7, d: 8.5 }, landing: { p: [0.2, UP + 2.2, -7.2], c: 0xffd8ae, i: 3, d: 5 },
-  bulb: { p: [3.85, DOWN + 1.8, -4.0], c: 0xffdcaa, i: 8.5, d: 8.5 }, boiler: { p: [5.1, DOWN + 0.5, -6.7], c: 0xff7a3c, i: 3, d: 3.8 },
+  porch: { p: [0.1, 2.05, 0.9], c: 0xffc98e, i: 7, d: 6 }, bulb: { p: [3.85, DOWN + 1.8, -4.0], c: 0xffdcaa, i: 8.5, d: 8.5 }, boiler: { p: [5.1, DOWN + 0.5, -6.7], c: 0xff7a3c, i: 3, d: 3.8 },
 }, SETS = { ground: ['fire', 'lamp', 'hall', 'dining', 'kitchen', 'up'], upper: ['up', 'kids', 'bath', 'parents', 'landing', 'hall'], cellar: ['bulb', 'boiler', 'kitchen', 'stairs'] };
 
 export function createInterior({ renderer, onStep, body }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 60); scene.background = new C(0x020303);
   const M = materials(), live = {}, b = createBuilder(scene), plan = createPlan(b, M); furnish(b, M, plan, live);
   const outside = createOutside(scene, plan.windows); // el monte del otro lado de las ventanas
+  let stir = 0; const chores = createChores({ scene, camera, M, loose: live.loose, touched: () => { stir = 2; } }); // stir: hay que volver a dibujar las sombras
+  // Porche: lo que se ve al abrir la puerta de entrada para sacar la basura
+  for (let i = 0; i < 14; i++) b.box(3.6, 0.04, 0.142, M.plank, 0.35, -0.18, 0.17 + i * 0.146, { along: 'x' }); b.box(0.98, 0.05, 0.2, M.trim, 0.25, -0.025, 0.12, { along: 'x' }); for (const x of [-1.35, -0.45, 0.95, 2.05]) b.box(0.09, 2.5, 0.09, M.beam, x, 1.07, 2.1); for (const [x, w] of [[-0.9, 0.82], [1.5, 1.02]]) { for (const y of [0.02, 0.72]) b.box(w, 0.05, 0.06, M.beam, x, y, 2.1, { along: 'x' }); for (let i = 0; i < 6; i++) b.box(0.03, 0.68, 0.03, M.beam, x - w / 2 + ((i + 0.5) * w) / 6, 0.37, 2.1); }
   b.done(); const parts = scene.children.filter((m) => m.userData.floor !== undefined);
 
   /* Los chicos: el nene sentado en la alfombra del living, la nena parada entre las dos camas. Siguen con la cabeza a quien entra. */
-  const kids = [{ id: 'nene', p: [-3.4, 0.012, -2.15], ry: 2.2 }, { id: 'nena', p: [3.76, UP, -2.95], ry: -0.5 }].map((k, i) => { const body = createBody(k.id); body.group.position.set(...k.p); body.group.rotation.y = k.ry; scene.add(body.group); body.group.visible = false; let ready = false; import('./ropa.js').then((m) => { body.wear(m.default[k.id]); ready = true; }); body.look = 0; body.up = 0;
-    return { ...k, body, head: new THREE.Vector3(k.p[0], k.p[1] + (i ? 1.05 : 0.6), k.p[2]), move(dt, t, w) {
+  const kids = [{ id: 'nene', p: [-3.4, 0.012, -2.15], ry: 2.2 }, { id: 'nena', p: [3.76, UP, -2.95], ry: -0.5 }].map((k, i) => { const body = createBody(k.id); body.group.position.set(...k.p); body.group.rotation.y = k.ry; scene.add(body.group); body.group.visible = false; let ready = false; import('./ropa.js').then((m) => { body.wear(m.default[k.id]); ready = true; }); body.look = 0; body.up = 0; k.home = [k.p, k.ry];
+    return { ...k, body, get p() { return k.p; }, get ry() { return k.ry; }, sit(p, ry) { k.at = !!p; [k.p, k.ry] = p ? [p, ry] : k.home; body.group.position.set(...k.p); body.group.rotation.y = k.ry; body.look = body.up = 0; this.head.set(k.p[0], k.p[1] + (i ? 1.05 : 0.6), k.p[2]); }, head: new THREE.Vector3(k.p[0], k.p[1] + (i ? 1.05 : 0.6), k.p[2]), move(dt, t, w) {
       const g = body.group, dx = w.x - k.p[0], dz = w.z - k.p[2], d = Math.hypot(dx, dz); g.visible = ready && Math.abs(w.y - k.p[1]) < 1.9; if (!g.visible) return; let a = Math.atan2(dx, dz) - k.ry; a = Math.atan2(Math.sin(a), Math.cos(a)); const see = Math.abs(w.y - k.p[1]) < 0.5 && d < 5.5 && Math.abs(a) < 2.3, e = 1 - Math.exp(-dt * 1.6);
       body.look += ((see ? Math.max(-1.25, Math.min(1.25, a)) : 0) - body.look) * e; body.up += ((see ? Math.max(-0.75, Math.min(0.1, -Math.atan2(w.y + 1.6 - (k.p[1] + (i ? 1.05 : 0.62)), Math.max(0.5, d)))) : i ? 0.05 : 0.42) - body.up) * e;
-      body.pose({ t: t * 0.8 + i * 3 }); const J = body.joints; for (const [s, q] of [['L', 1], ['R', -1]]) J['up' + s].rotation.z += q * 0.13; if (!i) body.floor(); J.neck.rotation.set((i ? 0 : -0.12) + body.up * 0.35, body.look * 0.35, 0); J.head.rotation.set((i ? 0 : -0.24) + body.up * 0.65, body.look * 0.65, see ? 0.1 * Math.sin(k.ry) : 0); const dart = 0.05 * Math.sin(Math.floor(t * 0.9) * 12.9); body.gaze(see ? a - body.look + dart * 0.4 : dart * 2, see ? 0 : 0.12); } }; });
+      body.pose({ t: t * 0.8 + i * 3 }); const J = body.joints; for (const [s, q] of [['L', 1], ['R', -1]]) J['up' + s].rotation.z += q * 0.13; if (k.at) body.chair(); else if (!i) body.floor(); J.neck.rotation.set((k.at ? (i ? -0.08 : -0.16) : i ? 0 : -0.12) + body.up * 0.35, body.look * 0.35, 0); J.head.rotation.set((k.at ? (i ? -0.1 : -0.26) : i ? 0 : -0.24) + body.up * 0.65, body.look * 0.65, see ? 0.1 * Math.sin(k.ry) : 0); const dart = 0.05 * Math.sin(Math.floor(t * 0.9) * 12.9); body.gaze(see ? a - body.look + dart * 0.4 : dart * 2, see ? 0 : 0.12); } }; });
   plan.block(-3.72, -3.08, -2.48, -1.84); plan.block(3.5, 4.02, -3.2, -2.7, 'upper');
 
   /* Puertas */
@@ -66,15 +70,20 @@ export function createInterior({ renderer, onStep, body }) {
     return { ...d, root, base: root.rotation.y, open: 0, to: 0, wall: { s: d.s, y: d.level === 'cellar' ? [-9, -0.6] : d.level === 'ground' ? [-0.6, 1.5] : [1.5, 9] }, mid: new THREE.Vector3(X ? (d.a + d.b) / 2 : d.at, d.y + 1.0, X ? d.at : (d.a + d.b) / 2) };
   });
 
+  const front = doors.find((d) => d.id === 'front'); chores.host = { frontOpen: () => front.open > 0.4, shutFront() { if (front.to) { front.to = 0; chores.host.gust?.(false); } } };
+
   /* Fuego, lista y luces */
   const flame = flameMat(), fire = new THREE.Group(); live.fire.m.decompose(fire.position, fire.quaternion, fire.scale); scene.add(fire); { const [x, y, z] = live.fire.at; for (const [dx, dz, ry, w, h] of [[0, 0, 0, 0.62, 0.6], [-0.1, 0.05, 0.5, 0.42, 0.46], [0.13, 0.04, -0.5, 0.42, 0.5]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), flame); m.position.set(x + dx, y + h / 2 - 0.05, z + dz); m.rotation.y = ry; fire.add(m); } }
-  const paperMat = new THREE.MeshStandardMaterial({ map: I.list(), roughness: 0.95, side: THREE.DoubleSide }), readMat = new THREE.MeshBasicMaterial({ map: paperMat.map, side: THREE.DoubleSide, color: 0xd8b98c }), list = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.292), paperMat), home = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, live.list.ry)), away = new THREE.Vector3(live.list.x, live.list.y, live.list.z); list.position.copy(away); list.quaternion.copy(home); list.receiveShadow = true; scene.add(list); let held = 0, holding = false;
+  const paperMat = new THREE.MeshStandardMaterial({ map: I.list(), roughness: 0.95, side: THREE.DoubleSide }), readMat = new THREE.MeshBasicMaterial({ map: paperMat.map, side: THREE.DoubleSide, color: 0xd8b98c }), list = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.292), paperMat), home = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, live.list.ry)), away = new THREE.Vector3(live.list.x, live.list.y, live.list.z); list.position.copy(away); list.quaternion.copy(home); list.receiveShadow = true; scene.add(list);
+  // Lo que se lee: la lista y el recetario. held: cuánto subió a la mano
+  const listArt = paperMat.map; chores.onList = (done) => { I.drawList(listArt.image, done); listArt.needsUpdate = true; }; scene.add(chores.page); chores.page.receiveShadow = true;
+  const sheets = { list: { m: list, at: away, q: home, far: 0.29, held: 0, lit: paperMat, read: readMat, text: 'E para dejar la lista' }, book: { m: chores.page, at: chores.bookAt, q: chores.bookQ, far: 0.3, held: 0, lit: chores.bookMat, read: new THREE.MeshBasicMaterial({ map: chores.bookMat.map, side: THREE.DoubleSide, color: 0xd8b98c }), text: 'E para dejar el recetario' } }; for (const o of Object.values(sheets)) { o.m.position.copy(o.at); o.m.quaternion.copy(o.q); } let holding = null, dining = false;
   const hemi = new THREE.HemisphereLight(0xe2d6c4, 0x9a8468, 1); scene.add(hemi);
   const pool = Array.from({ length: 7 }, () => { const l = new THREE.PointLight(0xffffff, 0, 6, 1.35); l.castShadow = true; l.shadow.mapSize.setScalar(512); l.shadow.bias = -0.004; l.shadow.normalBias = 0.025; l.shadow.radius = 3; l.shadow.camera.near = 0.06; l.shadow.autoUpdate = false; l.userData = { id: null, k: 0 }; scene.add(l); return l; });
   const torch = new THREE.SpotLight(0xf6f3e2, 0, 22, 0.42, 0.75, 1.3), halo = new THREE.SpotLight(0xdfe6d6, 0, 14, 0.85, 1, 1.5); halo.target = torch.target; scene.add(torch, halo, torch.target);
   const level = () => (walker.p.y < -0.9 ? 'cellar' : walker.p.y > 1.75 ? 'upper' : 'ground'); let now = null;
   // En la planta baja la última se turna: el escritorio, la bajada al sótano o el baño, según por dónde andes
-  const wanted = () => { const f = level(), p = walker.p, down = doors.find((d) => d.id === 'cellar'); return f === 'ground' ? [...SETS.ground, p.x < -1 && p.z > -8.4 && !(p.z < -6.1 && p.x > -3.05) ? 'desk' : (down.open > 0 && p.x > 0.4) || (p.x > 0.4 && p.x < 1.45 && p.z < -5.2) ? 'stairs' : 'wc'] : SETS[f]; };
+  const wanted = () => { const f = level(), p = walker.p, down = doors.find((d) => d.id === 'cellar'); return f === 'ground' ? [...SETS.ground, front.to || front.open > 0 ? 'porch' : p.x < -1 && p.z > -8.4 && !(p.z < -6.1 && p.x > -3.05) ? 'desk' : (down.open > 0 && p.x > 0.4) || (p.x > 0.4 && p.x < 1.45 && p.z < -5.2) ? 'stairs' : 'wc'] : SETS[f]; };
   function move(want) {
     now = want.join(); // las luces que siguen haciendo falta se quedan; las otras se mudan y se prenden de a poco
     const free = pool.filter((l) => !want.includes(l.userData.id)); for (const l of free) { l.userData.id = null; l.intensity = 0; l.userData.k = 0; }
@@ -83,24 +92,26 @@ export function createInterior({ renderer, onStep, body }) {
 
   /* Caminar */
   const near = [], walker = createWalker({ get walls() { return near; }, wood: (p) => p.y > DOWN + 0.4, ground: (x, z) => groundAt(x, z, walker ? walker.p.y : 0), inside() {} }, onStep);
-  const collect = () => { const y = walker.p.y; near.length = 0; for (const w of plan.walls) if (y >= w.y[0] && y < w.y[1]) near.push(w.s); for (const d of doors) if (d.open < 0.6 && y >= d.wall.y[0] && y < d.wall.y[1]) near.push(d.wall.s); };
+  const collect = () => { const y = walker.p.y; near.length = 0; for (const w of plan.walls) if (y >= w.y[0] && y < w.y[1]) near.push(w.s); for (const d of doors) if ((d.open < 0.6 || d === front) && y >= d.wall.y[0] && y < d.wall.y[1]) near.push(d.wall.s); };
   const v = new THREE.Vector3(), dir = new THREE.Vector3(), q0 = new THREE.Quaternion();
   const SPOTS = [
     ...doors.map((d) => ({ at: d.mid, far: 1.75, door: d })),
-    { at: away, far: 1.9, id: 'list' }, ...kids.map((k) => ({ at: k.head, far: 1.9, id: k.id, text: 'E para hablarle' })), { at: new THREE.Vector3(H(-0.84), 1.62, -4.98), far: 1.7, id: 'photos', text: 'E para mirar las fotos' }, { at: new THREE.Vector3(1.5, 1.5, -5.75), far: 1.5, id: 'phone', text: 'E para usar el teléfono' }, { at: new THREE.Vector3(6.2, DOWN + 0.95, -5.55), far: 2, id: 'tally', text: 'E para mirar la pared' },
+    { at: away, far: 1.9, id: 'list', text: 'E para leer la lista' }, { at: chores.bookAt, far: 1.9, id: 'book', text: 'E para leer la receta' }, ...kids.map((k) => ({ at: k.head, far: 1.9, id: k.id, kid: true, text: 'E para hablarle' })), { at: new THREE.Vector3(H(-0.84), 1.62, -4.98), far: 1.7, id: 'photos', text: 'E para mirar las fotos' }, { at: new THREE.Vector3(1.5, 1.5, -5.75), far: 1.5, id: 'phone', text: 'E para usar el teléfono' }, { at: new THREE.Vector3(6.2, DOWN + 0.95, -5.55), far: 2, id: 'tally', text: 'E para mirar la pared' },
   ];
   function H(x) { return x; }
-  function aimed() { if (holding) return { id: 'list', text: 'E para dejar la lista' }; camera.getWorldDirection(dir); let best = null, top = 0.86; for (const s of SPOTS) { v.copy(s.at).sub(camera.position); if (s.door) v.y *= 0.35; const l = v.length(); if (l > s.far) continue; const k = v.normalize().dot(dir) + (l < 0.9 && s.door ? 0.12 : 0); if (k > top) { top = k; best = s; } } if (!best) return null; if (best.door) return { ...best, id: best.door.id, text: best.door.to ? 'E para cerrar' : 'E para abrir' }; return { ...best, text: best.text || 'E para leer la lista' }; }
+  function aimed() { if (dining) return null; if (holding) return { id: holding, text: sheets[holding].text }; camera.getWorldDirection(dir); let best = null, top = 0.86; for (const s of [...SPOTS, ...chores.spots]) { if (s.on && !s.on()) continue; if (s.door === front && front.open > 0.4 && chores.hands) continue; v.copy(s.at).sub(camera.position); if (s.door) v.y *= 0.35; const l = v.length(); if (l > s.far) continue; const k = v.normalize().dot(dir) + (l < 0.9 && s.door ? 0.12 : 0); if (k > top) { top = k; best = s; } } if (!best) return null; if (best.door) return { ...best, id: best.door.id, text: best.door.to ? 'E para cerrar' : 'E para abrir' }; if (best.act) return { ...best, text: best.text() }; if (best.kid && chores.calling) return { ...best, text: chores.told(best.id) ? 'Ya va' : `E para avisarle a ${best.id === 'nene' ? 'Noah' : 'Emily'}` }; return best; }
   // Tecla E. Devuelve qué pasó, para el sonido y lo que dice el personaje
   function use() {
-    const s = aimed(); if (!s) return null; if (s.id === 'list') { holding = !holding; walker.release(); return { what: holding ? 'read' : 'drop' }; } if (!s.door) return { what: s.id };
-    const d = s.door; if (d.id === 'front' || d.id === 'tunnel') return { what: d.id }; d.to = d.to ? 0 : 1; return { what: d.to ? 'open' : 'close', id: d.id };
+    const s = aimed(); if (!s) return null; if (sheets[s.id]) { holding = holding ? null : s.id; walker.release(); return { what: holding ? 'read' : 'drop', id: s.id }; } if (s.act) { s.act(); return { what: 'chore' }; } if (s.kid && chores.calling) { if (chores.told(s.id)) return null; chores.tell(s.id); return { what: 'call', id: s.id }; } if (!s.door) return { what: s.id };
+    const d = s.door; if ((d === front && !d.to && chores.hands?.kind !== 'bag') || d.id === 'tunnel') return { what: d.id }; d.to = d.to ? 0 : 1; return { what: d.to ? 'open' : 'close', id: d.id };
   }
 
   let w0 = null; const flick = (t) => 0.86 + 0.09 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 15.7 + 1) * Math.sin(t * 3.3);
   return {
-    scene, camera, walker, doors, kids, use, aimed, get reading() { return holding; }, get level() { return level(); }, M, pool,
-    start() { holding = false; held = 0; now = null; for (const d of doors) { d.open = d.to = 0; d.root.rotation.y = d.base; } walker.p.y = 0; walker.reset(0.05, -0.75, 0); move(wanted()); for (const l of pool) if (l.userData.id) l.userData.k = 1; },
+    scene, camera, walker, doors, kids, chores, use, aimed, get reading() { return !!holding; }, get dining() { return dining; }, get level() { return level(); }, M, pool,
+    // La cena: los tres sentados. Al terminar, cada chico vuelve a lo suyo
+    dine(on) { dining = on; walker.release(); const p = walker.p, s = chores.seat; if (on) { kids[0].sit([3.47, 0.5, -2.72], 0); kids[1].sit([4.37, 0.45, -2.72], 0); p.y = 0; walker.reset(s.x + 0.1, s.z + 0.42, -0.35); p.pitch = -0.12; } else { for (const k of kids) k.sit(); walker.reset(2.55, -0.75, -2.3); chores.ate(); } stir = 2; },
+    start() { holding = null; dining = false; for (const o of Object.values(sheets)) o.held = 0; for (const k of kids) k.sit(); chores.reset(); now = null; for (const d of doors) { d.open = d.to = 0; d.root.rotation.y = d.base; } walker.p.y = 0; walker.reset(0.05, -0.75, 0); move(wanted()); for (const l of pool) if (l.userData.id) l.userData.k = 1; },
     // Los programas de la placa se arman en segundo plano, con la pantalla en negro
     ready: () => renderer.compileAsync(scene, camera).catch(() => {}),
     // Para probar y sacar capturas
@@ -108,17 +119,19 @@ export function createInterior({ renderer, onStep, body }) {
     quality(o) { outside.quality(o.trees); const n = o.shadow > 2048 ? 1024 : o.shadow > 1024 ? 512 : 256; for (const l of pool) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.setScalar(n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } },
     resize(a) { camera.aspect = a; camera.updateProjectionMatrix(); },
     update(dt, t, s, reduced) {
-      if (!s.paused) { collect(); if (holding) { const p = walker.p; p.vx = p.vz = 0; p.moving = p.running = false; p.bob *= 0.9; p.pitch += (-0.12 - p.pitch) * (1 - Math.exp(-dt * 5)); } else walker.update(dt, reduced); }
+      if (!s.paused && dining) walker.p.eye = 1.16; else if (!s.paused) { collect(); if (holding) { const p = walker.p; p.vx = p.vz = 0; p.moving = p.running = false; p.bob *= 0.9; p.pitch += (-0.12 - p.pitch) * (1 - Math.exp(-dt * 5)); } else walker.update(dt, reduced); }
       { const want = wanted(); if (want.join() !== now) move(want); } { const y = walker.p.y; for (const m of parts) m.visible = m.userData.floor === 0 ? y < 0.6 : m.userData.floor === 2 ? y > -1.2 : true; }
       outside.update(reduced ? 1 : t, walker.p.y);
       for (const k of kids) k.move(dt, reduced ? 1 : t, walker.p);
       let swing = false; for (const d of doors) if (d.open !== d.to) { d.open += Math.sign(d.to - d.open) * Math.min(Math.abs(d.to - d.open), dt * 1.15); d.root.rotation.y = d.base + (d.axis === 'x' ? -1 : 1) * d.side * 1.75 * smooth(0, 1, d.open) * (d.axis === 'x' ? 1 : 1); swing = true; }
+      chores.update(dt, t, walker.p, reduced); if (stir > 0) { stir--; for (const l of pool) if (l.userData.id) l.shadow.needsUpdate = true; }
+      { const k = 0.8 + 0.42 * chores.fire; if (fire.userData.k !== k) { fire.userData.k = k; for (const m of fire.children) { const h = m.geometry.parameters.height; m.userData.y ??= m.position.y; m.scale.setScalar(k); m.position.y = m.userData.y + (h * (k - 1)) / 2; } } }
       if (swing) for (const l of pool) if (l.userData.id && doors.some((d) => d.open !== d.to || d.open === d.to) && l.position.distanceTo(walker.p.x === undefined ? l.position : v.set(walker.p.x, walker.p.y + 1, walker.p.z)) < 5) l.shadow.needsUpdate = true;
-      for (const l of pool) { const id = l.userData.id; if (!id) continue; l.userData.k = Math.min(1, l.userData.k + dt * 2.2); const k = id === 'fire' || id === 'boiler' ? (reduced ? 1 : flick(t + (id === 'boiler') * 7)) : id === 'bulb' ? (reduced ? 1 : 0.96 + 0.04 * Math.sin(t * 13) * Math.sin(t * 2.3) - (Math.sin(t * 0.73) > 0.985 ? 0.55 : 0)) : 1; l.intensity = L[id].i * k * smooth(0, 1, l.userData.k); }
+      for (const l of pool) { const id = l.userData.id; if (!id) continue; l.userData.k = Math.min(1, l.userData.k + dt * 2.2); const k = id === 'fire' || id === 'boiler' ? (reduced ? 1 : flick(t + (id === 'boiler') * 7)) : id === 'bulb' ? (reduced ? 1 : 0.96 + 0.04 * Math.sin(t * 13) * Math.sin(t * 2.3) - (Math.sin(t * 0.73) > 0.985 ? 0.55 : 0)) : 1; l.intensity = L[id].i * k * smooth(0, 1, l.userData.k) * (id === 'fire' ? 0.85 + 0.4 * chores.fire : 1); }
       hemi.intensity = level() === 'cellar' ? 1.1 : level() === 'upper' ? 2.3 : 1.9; flame.uniforms.t.value = reduced ? 1 : t; if (!reduced) for (const m of [M.ember, M.emberGlass]) m.color.copy(m.userData.glow).multiplyScalar(0.7 + 0.35 * flick(t * 0.6));
       body(camera, walker.p, t, dt, torch, halo);
-      // La lista: de la mesa a la mano
-      held += ((holding ? 1 : 0) - held) * (1 - Math.exp(-dt * 7)); if (held < 0.002) held = 0; const k = held; list.material = k > 0.3 ? readMat : paperMat; camera.updateMatrixWorld(); v.set(0, -0.005, -0.29 / Math.tan((camera.fov * Math.PI) / 360) * 0.62).applyQuaternion(camera.quaternion).add(camera.position); list.position.lerpVectors(away, v, k); list.quaternion.slerpQuaternions(home, q0.copy(camera.quaternion), k);
+      // La lista y el recetario: de su lugar a la mano
+      camera.updateMatrixWorld(); for (const [id, o] of Object.entries(sheets)) { o.held += ((holding === id ? 1 : 0) - o.held) * (1 - Math.exp(-dt * 7)); if (o.held < 0.002) o.held = 0; const k = o.held; o.m.material = k > 0.3 ? o.read : o.lit; v.set(0, -0.005, -o.far / Math.tan((camera.fov * Math.PI) / 360) * 0.62).applyQuaternion(camera.quaternion).add(camera.position); o.m.position.lerpVectors(o.at, v, k); o.m.quaternion.slerpQuaternions(o.q, q0.copy(camera.quaternion), k); }
     },
   };
 }

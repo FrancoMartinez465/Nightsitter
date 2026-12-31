@@ -226,5 +226,28 @@ export function hushVoice() { try { speaking?.stop(); } catch { /* ya terminó *
 /* Adentro de la casa: el viento queda del otro lado de la pared y se oye el reloj */
 let ticking = 0;
 export function indoors(on) { if (!ctx) return; windGain.gain.setTargetAtTime(on ? 0.045 : 0.16, ctx.currentTime, 0.8); clearInterval(ticking); if (on) { let n = 0; ticking = setInterval(() => { if (!document.hidden) hit(n++ % 2 ? 2100 : 2500, 0.02, 0.05, 6, 0, 0.3); }, 1000); } }
+// Con la puerta de entrada abierta se mete el viento
+export function draft(on) { if (ctx) windGain.gain.setTargetAtTime(on ? 0.17 : 0.045, ctx.currentTime, 0.35); }
 export function creakDoor() { if (!ctx) return; const t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), b = 190 + Math.random() * 90; o.type = 'sawtooth'; o.frequency.setValueAtTime(b, t); for (let i = 1; i <= 9; i++) o.frequency.linearRampToValueAtTime(b * (0.8 + Math.random() * 0.5), t + i * 0.09); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 3; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.1); g.gain.linearRampToValueAtTime(0, t + 0.85); o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.9); }
 export function shut() { hit(120, 0.16, 1.1, 1.6); hit(900, 0.05, 0.4, 2, 0.02); }
+
+/* Quehaceres: ruiditos de la casa */
+function ping(f, len, gain, when = 0) { if (!ctx) return; const t = ctx.currentTime + when; for (const [m, k] of [[1, 1], [2.76, 0.4], [5.4, 0.18]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(gain * k, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len / (0.6 + m * 0.4)); o.connect(g).connect(master); o.start(t); o.stop(t + len); } }
+const R = (a, b) => a + Math.random() * (b - a);
+const SFX = {
+  toy() { hit(R(280, 420), 0.09, 0.6, 3); hit(R(900, 1400), 0.04, 0.25, 3, 0.03); }, chest() { hit(R(150, 200), 0.16, 1, 2.5); hit(R(700, 1000), 0.06, 0.35, 2, 0.07); hit(R(400, 600), 0.07, 0.3, 3, 0.15); },
+  cloth() { for (let i = 0; i < 12; i++) hit(R(700, 2200), R(0.08, 0.16), 0.2 * Math.sin(((i + 1) / 13) * 3.14), 0.7, i * 0.075); },
+  china() { ping(R(1150, 1350), 0.3, 0.035); hit(1900, 0.03, 0.35, 4); }, stack() { for (let i = 0; i < 3; i++) ping(R(1050, 1450), 0.22, 0.028, i * 0.07); }, glass() { ping(R(2100, 2500), 0.55, 0.03); }, silver() { for (let i = 0; i < 4; i++) ping(R(3000, 4600), 0.14, 0.016, i * 0.05); },
+  slice() { hit(1500, 0.035, 0.6, 2, 0); hit(230, 0.07, 0.9, 3, 0.01); },
+  chop() { for (const w of [0, 0.2, 0.4]) { hit(1500, 0.035, 0.6, 2, w); hit(230, 0.07, 0.9, 3, w + 0.01); } }, plop() { for (let i = 0; i < 4; i++) { hit(R(380, 700), 0.12, 0.6, 5, i * 0.09); hit(2600, 0.07, 0.12, 0.8, i * 0.09 + 0.03); } },
+  egg() { hit(3200, 0.025, 0.55, 2); hit(2100, 0.05, 0.4, 2, 0.05); hit(420, 0.14, 0.4, 4, 0.32); }, whisk() { for (let i = 0; i < 10; i++) { hit(2400 + (i % 2) * 700, 0.05, 0.2, 3, i * 0.12); hit(600, 0.08, 0.16, 2, i * 0.12); } }, crumbs() { for (let i = 0; i < 7; i++) hit(R(2800, 5200), 0.09, 0.15, 0.8, 0.3 + i * 0.09); hit(360, 0.09, 0.4, 3, 0.1); },
+  peel() { for (let i = 0; i < 9; i++) { hit(R(2400, 3800), 0.13, 0.22, 1.2, i * 0.17); hit(R(700, 1000), 0.05, 0.12, 2, i * 0.17); } }, milk() { for (let i = 0; i < 16; i++) hit(420 + i * 32 + R(-30, 30), 0.12, 0.3, 6, i * 0.075); },
+  bag() { for (let i = 0; i < 14; i++) hit(R(1800, 6000), R(0.03, 0.09), 0.3 * Math.sin(((i + 1) / 15) * 3.14), 0.8, i * 0.045 + R(0, 0.02)); hit(190, 0.12, 0.4, 2, 0.1); }, can() { for (const [f, w] of [[310, 0], [420, 0.02], [285, 0.13], [510, 0.17]]) ping(f, 0.7, 0.05, w); hit(800, 0.08, 0.9, 1.5); hit(1500, 0.05, 0.4, 2, 0.13); },
+  drain() { if (ctx) for (let i = 0; i < 16; i++) hit(R(900, 2600), 0.16, 0.24 * (1 - i / 18), 0.8, i * 0.07); }, mash() { hit(R(260, 340), 0.16, 0.7, 3); hit(R(800, 1100), 0.12, 0.25, 2, 0.08); }, fridge() { hit(420, 0.06, 0.7, 2); hit(150, 0.2, 0.7, 2, 0.05); for (let i = 0; i < 3; i++) ping(R(1700, 2300), 0.12, 0.012, 0.14 + i * 0.06); }, fridgeShut() { hit(130, 0.16, 0.9, 1.6); hit(700, 0.05, 0.3, 2, 0.02); },
+  fry() { for (let i = 0; i < 14; i++) hit(R(3500, 7000), 0.14, 0.32 * (1 - i / 16), 0.7, i * 0.05); }, log() { hit(170, 0.14, 1.1, 2.5); hit(620, 0.08, 0.6, 3, 0.05); for (let i = 0; i < 8; i++) hit(R(1800, 5200), 0.02, 0.4, 3, 0.25 + Math.random() * 0.8); },
+  wash() { for (let i = 0; i < 18; i++) hit(R(1200, 3400), 0.14, 0.2 * Math.sin(((i + 1) / 19) * 3.14), 0.7, i * 0.07); for (const w of [0.4, 0.75]) hit(2700, 0.08, 0.14, 7, w); ping(1250, 0.2, 0.02, 1.25); }, tick() { ping(880, 0.5, 0.022); ping(1318, 0.7, 0.02, 0.12); }, page() { rustle(0.7); }, eat() { for (let i = 0; i < 9; i++) { ping(R(1700, 3600), 0.12, 0.016, i * 0.24 + Math.random() * 0.1); if (i % 3 === 0) hit(1900, 0.03, 0.2, 4, i * 0.24); } },
+};
+export const sfx = (name) => SFX[name]?.();
+// La olla y la sartén, mientras están al fuego. k: 0 apagado, 1 al lado
+const LOOPS = { boil: [420, 1.2, 0.3], fry: [5200, 0.5, 0.1] }, loops = {};
+export function simmer(name, k) { if (!ctx) return; let l = loops[name]; if (!l) { if (k <= 0) return; const [f, q, g] = LOOPS[name], s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), v = ctx.createGain(), w = ctx.createOscillator(), d = ctx.createGain(); s.buffer = noise(3); s.loop = true; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; w.frequency.value = name === 'boil' ? 5.3 : 9.1; d.gain.value = f * 0.35; w.connect(d).connect(b.frequency); v.gain.value = 0; s.connect(b).connect(v).connect(master); s.start(); w.start(); l = loops[name] = { v, g }; } l.v.gain.setTargetAtTime(l.g * Math.max(0, k), ctx.currentTime, 0.15); }

@@ -72,6 +72,16 @@ export function surface({ field, rough = field, paint, lo, hi, step, B = 5 }) {
 }
 
 const cache = {}, once = (key, f) => (cache[key] ??= f());
+// Pellizco para la llave: puño a medio cerrar y el pulgar estirado contra el costado del índice. PINCH es dónde queda la cabeza de la llave
+export const PINCH = V(0.0385, -0.098, 0.021);
+export function pinchGeometry(size = 1) {
+  return once('pinch', () => {
+    const q = new THREE.Quaternion(), fingers = [], backs = [], axis = V(-1, 0, 0); [[0.0275, 0.04, 0.78], [0.0098, 0.044, 0.86], [-0.0092, 0.041, 0.92], [-0.0268, 0.032, 0.96]].forEach(([x, l, c], i) => { const p = V(x, -0.088 + [0.001, -0.002, 0.001, 0.007][i], 0), d = V(x * 0.5, -1, 0).normalize(), out = [p.clone()], b = [d.clone().cross(axis).multiplyScalar(-1).normalize()]; [l, l * 0.62, l * 0.46].forEach((s, j) => { d.applyQuaternion(q.setFromAxisAngle(axis, c * [1.35, 1.55, 0.9][j])); out.push(p.addScaledVector(d, s).clone()); b.push(d.clone().cross(axis).multiplyScalar(-1).normalize()); }); fingers.push(out); backs.push(b); });
+    fingers.push([V(0.019, -0.022, 0.006), V(0.0385, -0.05, 0.017), V(0.0475, -0.077, 0.022), V(0.0485, -0.1, 0.0215)]); backs.push([0, 1, 2, 3].map(() => V(1, 0.1, 0.1).normalize()));
+    return sculpt({ fingers, backs, wrist: V(0, 0, 0), across: V(1, 0, 0), back: V(0, 0, -1), arm: V(0, 1, 0), step: 0.0023 });
+  }).clone().scale(size, size, size);
+}
+
 // Copia movida; si la matriz refleja, da vuelta los triángulos
 function placed(g, m) { const o = g.clone().applyMatrix4(m); if (m.determinant() < 0) { const a = o.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } } return o; }
 
