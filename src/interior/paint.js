@@ -1,4 +1,4 @@
-// Dibujos del interior: empapelado, alfombras, fotos de la familia, la lista y el monte por la ventana.
+// Dibujos del interior: empapelado, alfombras, fotos de la familia y la lista.
 import * as THREE from 'three';
 let seed = 41; export const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); };
 export const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
@@ -85,12 +85,6 @@ export function list() {
   g.fillStyle = 'rgba(70,50,24,.22)'; g.fillRect(0, H / 2, W, 4); g.fillRect(W / 2, 0, 4, H); return tex(c);
 }
 
-// El monte de noche, del otro lado del vidrio
-export function forest() {
-  const [c, g] = canvas(2048, 1024), b = g.createLinearGradient(0, 0, 0, 1024); b.addColorStop(0, '#0e1a22'); b.addColorStop(0.55, '#1b2b33'); b.addColorStop(0.8, '#1a262a'); b.addColorStop(1, '#06090a'); g.fillStyle = b; g.fillRect(0, 0, 2048, 1024);
-  for (const [n, col, h0, h1, blur] of [[60, '#16232a', 380, 620, 5], [44, '#0d171c', 480, 800, 3], [24, '#050a0c', 640, 1000, 1.2]]) { g.filter = `blur(${blur}px)`; g.fillStyle = col; for (let i = 0; i < n; i++) { const x = rnd(-40, 2088), h = rnd(h0, h1), y = 940 - h; g.fillRect(x - 5, y + 40, 10, h); for (let k = 0; k < 15; k++) { const f = k / 15, w = (18 + f * h * 0.17) * rnd(0.7, 1.15), yy = y + f * h * 0.86; g.beginPath(); g.moveTo(x, yy - 22); g.lineTo(x + w, yy + 34); g.lineTo(x, yy + 20); g.lineTo(x - w, yy + 34); g.fill(); } } }
-  g.filter = 'none'; const f = g.createLinearGradient(0, 640, 0, 1024); f.addColorStop(0, 'rgba(60,84,92,0)'); f.addColorStop(0.7, 'rgba(60,84,92,.35)'); f.addColorStop(1, 'rgba(20,30,32,.7)'); g.fillStyle = f; g.fillRect(0, 640, 2048, 384); return tex(c);
-}
 export function glowMap() { const [c, g] = canvas(128, 128), q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.3, 'rgba(255,255,255,.35)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); return tex(c); }
 export function clock() { const [c, g] = canvas(256, 256); g.fillStyle = '#d9cba4'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill(); noise(g, 256, 256, 900, '90,60,20', '255,245,220', 0.12); g.fillStyle = '#21180d'; g.font = '700 26px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((t, i) => { const a = (i * Math.PI) / 6; g.save(); g.translate(128 + Math.sin(a) * 98, 128 - Math.cos(a) * 98); g.rotate(a); g.fillText(t, 0, 0); g.restore(); }); const hand = (a, l, w) => { g.save(); g.translate(128, 128); g.rotate(a); g.fillRect(-w / 2, -l, w, l + 12); g.restore(); }; hand(4.35, 52, 9); hand(3.0, 82, 5); return tex(c); }
 
