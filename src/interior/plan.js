@@ -10,9 +10,9 @@ const FLOORS = { cellar: [-9, -0.6], ground: [-0.6, 1.5], upper: [1.5, 9], all: 
 const tones = [0xffffff, 0xd8cdbf, 0xeee2d2, 0xc9bdb0, 0xf6e8d8];
 export function createPlan(b, M) {
   const walls = [], doors = [], windows = [], T = 0.12;
-  const solid = (x1, z1, x2, z2, level = 'ground', thick = 0.03) => walls.push({ s: [x1, z1, x2, z2, thick], y: FLOORS[level] });
+  const solid = (x1, z1, x2, z2, level = 'ground', thick = 0.03, low = false) => walls.push({ s: [x1, z1, x2, z2, thick], y: FLOORS[level], low }); // low: un mueble, que no tapa lo que hay arriba
   // Mueble que no se atraviesa
-  const block = (x0, x1, z0, z1, level = 'ground') => { const c = 0.12, a = x0 + c, d = x1 - c, e = z0 + c, f = z1 - c; for (const q of [[a, e, d, e], [a, f, d, f], [a, e, a, f], [d, e, d, f]]) solid(...q, level, c - 0.06); };
+  const block = (x0, x1, z0, z1, level = 'ground') => { const c = 0.12, a = x0 + c, d = x1 - c, e = z0 + c, f = z1 - c; for (const q of [[a, e, d, e], [a, f, d, f], [a, e, a, f], [d, e, d, f]]) solid(...q, level, c - 0.06, true); };
 
   /* Pared. axis 'x': va de a hasta b sobre x, con z = at. neg y pos son los acabados de cada cara:
      { hi, lo, h } = arriba, zócalo de madera y su altura. holes: { a, b, lo, hi, door, win } */

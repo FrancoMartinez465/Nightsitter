@@ -205,7 +205,7 @@ export function createBody(kind, { hands = true } = {}) {
   inner.updateMatrixWorld(true); const skeleton = new THREE.Skeleton(NAMES.map((n) => J[n]));
 
   // Ropa y piel
-  const top = bag(), jean = bag(), skin = bag(), face = bag(), hair = bag(), shoe = bag(), rubber = bag(), trim = bag(), print = bag(), frame = bag(), metal = bag(), mane = bag(), flesh = bag();
+  const mouth = new THREE.Vector3(), top = bag(), jean = bag(), skin = bag(), face = bag(), hair = bag(), shoe = bag(), rubber = bag(), trim = bag(), print = bag(), frame = bag(), metal = bag(), mane = bag(), flesh = bag();
 if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIGH, SHIN });
   else {
   const kid = L.kid, nena = kind === 'nena';
@@ -295,7 +295,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
   }
 
   // Cabeza, orejas y pelo
-  const HY = kid ? (nena ? 1.662 : 1.67) : girl ? 1.66 : 1.655, HZ = 0.012, hs = L.head, headAt = ([x, y, z]) => [x * hs, HY + y * hs, HZ + z * hs], hw = { head: 1 };
+  const HY = kid ? (nena ? 1.662 : 1.67) : girl ? 1.66 : 1.655, HZ = 0.012, hs = L.head, headAt = ([x, y, z]) => [x * hs, HY + y * hs, HZ + z * hs], hw = { head: 1 }; mouth.fromArray(headAt([0, -0.067, 0.0877])).sub(new THREE.Vector3(...at.head));
   grid(face, 120, 110, (u, v) => { const th = (u - 0.5) * TAU, p = skull(kind, th, v * 2 - 1), P = headAt(p); return { p: P, o: [0, HY, HZ], w: hw, uv: [0.5 + (abs(p[0]) + abs(p[2]) < 1e-5 ? 0 : Math.atan2(p[0], max(p[2], -9)) / TAU), 0.5 + p[1] / 0.27], c: 1 - 0.18 * smooth(-0.095, -0.118, p[1]) }; }, true);
   { const uv = face.uv; for (let i = 0; i < uv.length; i += 2) { const u = (i / 2) % 121; if (u === 0) uv[i] = 0; if (u === 120) uv[i] = 1; } }
   if (!kid) for (const k of [-1, 1]) { const g = new THREE.SphereGeometry(1, 18, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = hypot(y, z * 1.1); p.setXYZ(i, x * 0.0075 - (x > 0 ? 0.007 * bump(r, 0.5) : 0), y * 0.031 * (1 - 0.18 * max(0, -y)), z * 0.0185 * (1 + 0.25 * y)); } g.computeVertexNormals(); const e = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.12, k > 0 ? -0.42 : PI + 0.42, 0)).setPosition(...headAt([k * 0.0775, -0.002, -0.004])); solid(skin, g, e, 'head', [1, 0.86, 0.82]); }
@@ -397,7 +397,8 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     } } p.needsUpdate = si.needsUpdate = sw.needsUpdate = true;
   };
   const api = {
-    group, joints: J, meshes, scale: k0,
+    group, joints: J, meshes, scale: k0, mouth, // entre los labios, visto desde la cabeza
+   
     gaze(yaw, pitch) { for (const m of eyes) m.rotation.set(max(-0.3, min(0.3, pitch)), max(-0.5, min(0.5, yaw)), 0); },
     // Cambia la ropa y la cabeza por la versión hecha en Blender
     wear(pieces) { for (const n in pieces) { meshes[n].geometry.dispose(); meshes[n].geometry = unpack(pieces[n]); } if (kind === 'nena' && pieces.top) cuffs(meshes.top.geometry); },
