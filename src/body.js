@@ -193,6 +193,8 @@ export function createBody(kind, { hands = true } = {}) {
   const at = { hips: [0, 0.93, 0], spine: [0, 1.06, 0], chest: [0, 1.24, 0], neck: [0, 1.49, -0.01], head: [0, 1.575, 0], thL: [0.09, 0.93, 0], thR: [-0.09, 0.93, 0] }, parent = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
   // Del dibujo de la mano (arms.js) al cuerpo: el pulgar queda adelante y la palma mira al muslo. La derecha es la izquierda en espejo
   const size = girl ? 0.9 : 1.02, flip = new THREE.Vector3(), inHand = (k) => { const d = dir(k), m = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-d[0], -d[1], -d[2]), new THREE.Vector3(-k, 0, 0).addScaledVector(new THREE.Vector3(...d), d[0] * k).normalize()); return m.scale(flip.setScalar(size)).setPosition(...arm(k, UP + FORE)); }, toArm = { L: inHand(1), R: inHand(-1) }, GRIP = onRod(0.0155).at;
+  // De los ejes de la mano a los del hueso. El brazo en reposo cuelga un poco abierto: si se lo toma como vertical, la mano queda torcida respecto de lo que agarra
+  const handTurn = (k) => { const d = new THREE.Vector3(...dir(k)), z = new THREE.Vector3(-k, 0, 0).addScaledVector(d, d.x * k).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, k), d.negate(), z)).invert(); };
   at.lamp = GRIP.clone().applyMatrix4(toArm.R).toArray(); parent.lamp = 'haR';
   for (const [s, k] of [['L', 1], ['R', -1]]) { at['up' + s] = arm(k, 0); at['fo' + s] = arm(k, UP); at['ha' + s] = arm(k, UP + FORE); at['sh' + s] = [k * 0.09, 0.93 - THIGH, 0]; at['ft' + s] = [k * 0.09, 0.93 - THIGH - SHIN, 0]; Object.assign(parent, { ['up' + s]: 'chest', ['fo' + s]: 'up' + s, ['ha' + s]: 'fo' + s, ['th' + s]: 'hips', ['sh' + s]: 'th' + s, ['ft' + s]: 'sh' + s }); }
   // tu y tw: el antebrazo gira con la mano, la mitad al medio y todo en la muñeca.
@@ -377,7 +379,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
 
   // Primera persona: la cabeza no se ve, pero sigue haciendo sombra
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); let first = false; const kept = {};
-  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), turnR = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0))).invert(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), rest = { L: new THREE.Vector3(...dir(1)), R: new THREE.Vector3(...dir(-1)) };
+  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), turnR = handTurn(-1), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), rest = { L: new THREE.Vector3(...dir(1)), R: new THREE.Vector3(...dir(-1)) };
   // Los dedos van de una postura a la otra, no saltan. want: a dónde van; flex los mueve
   const want = { L: POSES.rest, R: L.kid ? POSES.rest : POSES.fist }, have = { L: [...POSES.rest], R: [...want.R] }, pace = { L: 9, R: 9 }, mirror = {}; for (const s of ['L', 'R']) { const r = new THREE.Matrix3().setFromMatrix4(toArm[s]); mirror[s] = { m: r.multiplyScalar(1 / size), k: Math.sign(r.determinant()) }; } let clock = null;
   const flex = (dt, snap) => { for (const s of ['L', 'R']) { const a = have[s], b = want[s], { m, k } = mirror[s]; for (let i = 0; i < 20; i++) { const late = 1 - 0.07 * ((i / 4) | 0) - 0.06 * (i % 4); a[i] += (b[i] - a[i]) * (snap ? 1 : 1 - Math.exp(-dt * pace[s] * late)); } for (let i = 0; i < 15; i++) { const q = curl(a, (i / 3) | 0, i % 3, q0); v0.set(q.x, q.y, q.z).applyMatrix3(m).multiplyScalar(k); J[BONES[i] + s].quaternion.set(v0.x, v0.y, v0.z, q.w); } } };
@@ -455,7 +457,7 @@ const free = 1 - Math.min(1, h.R.k * 4); for (const s of ['L', 'R']) { const on 
       const d1 = v2.copy(T).multiplyScalar(cos(a)).addScaledVector(pole, sin(a)), d2 = v3.copy(T).multiplyScalar(D).addScaledVector(d1, -UP).normalize(); up.quaternion.copy(q0.setFromUnitVectors(rest[s], d1)); fo.quaternion.setFromUnitVectors(rest[s], d2.applyQuaternion(q1.copy(q0).invert()));
     },
   };
-  shoulder.copy(J.upL.position); shoulderR.copy(J.upR.position); held.size = size; held.turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0))).invert(); if (hands) flex(0, true);
+  shoulder.copy(J.upL.position); shoulderR.copy(J.upR.position); held.size = size; held.turn.copy(handTurn(1)); if (hands) flex(0, true);
   api.pinch(false); api.pose({}); return api;
 }
 function twin(o) { const { roughness, ...p } = o, full = new THREE.MeshStandardMaterial(o), simple = new THREE.MeshLambertMaterial(p); full.userData.simple = simple; simple.userData.full = full; return full; }
