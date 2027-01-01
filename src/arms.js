@@ -19,6 +19,12 @@ export const turn = (pose, i, j, out) => { out.setFromAxisAngle(HINGE[i], pose[i
 const chain = (pose, i) => { const q = new THREE.Quaternion(), out = [P[i][0].clone()]; for (let j = 0; j < 3; j++) { q.multiply(turn(pose, i, j, q0)); out.push(v0.copy(P[i][j + 1]).sub(P[i][j]).applyQuaternion(q).add(out[j]).clone()); } return out; };
 const open = (c = 0, t = 0, across = 0) => { const a = [t, t, t, across]; for (let i = 0; i < 4; i++) { const k = c * (0.9 + 0.12 * i); a.push(k * 0.8, k * 1.1, k * 0.6, [-0.05, 0, 0.04, 0.07][i] * (1 - c)); } return a; };
 const PALM = []; for (const x of [-0.03, -0.015, 0, 0.015, 0.028]) for (const y of [-0.045, -0.06, -0.075, -0.088]) PALM.push(V(x, y, y < -0.07 ? 0.0125 : 0.0135 - 0.1 * max(0, 0.02 - abs(x)))); for (const y of [-0.02, -0.035, -0.05]) PALM.push(V(0.022, y, 0.0225), V(-0.024, y, 0.019));
+/* El pulgar alrededor de algo ancho: se abre hacia afuera y va por delante, hasta apoyar del lado de enfrente de los dedos */
+function around(pose, g, keep, far = () => 0) {
+  const t = [...pose], q = V(0, 0, 0); let best = 9;
+  for (let o = 0; o <= 1.5; o += 0.1) for (let u = -0.7; u <= 0.5; u += 0.1) for (const w of [0, 0.2, 0.4, 0.7]) for (const e of [0, 0.3, 0.7]) { t.splice(0, 4, u, w, e, o); const c = chain(t, 0); let deep = 0; for (let n = 0; n < 3; n++) for (const k of [0.3, 0.65, 1]) deep += max(0, R[0][n] - 0.0004 - g(q.copy(c[n]).lerp(c[n + 1], k))); const s = 1.5 * abs(g(c[3]) - R[0][2]) + 3 * deep + far(c[3]) + 0.0012 * (abs(u) + 0.5 * w + 0.4 * e) + 0.0006 * o; if (s < best) { best = s; keep = [u, w, e, o]; } }
+  return keep;
+}
 /* Cierra la mano sobre una forma. f(p) es la distancia a la forma, en los ejes de la mano. Devuelve la postura y cuánto hay que
    correr la mano hacia la palma para que apoye. slide: false la deja donde está */
 export function grasp(f, { slide = true, from = open(0.08, 0, 0), across = 1.05, limit = [1.45, 1.7, 1.05], gap = 0.0006, lead = 1 } = {}) {
@@ -26,7 +32,7 @@ export function grasp(f, { slide = true, from = open(0.08, 0, 0), across = 1.05,
   const pose = [...from], g = (p) => f(v0.copy(p).setZ(p.z + z)), a = V(0, 0, 0), touch = (i, j) => { const c = chain(pose, i); for (let n = j; n < 3; n++) for (const t of [0.35, 0.7, 1]) { if (n === 2 && t === 1) { a.copy(c[3]); } else a.copy(c[n]).lerp(c[n + 1], t); if (g(a) < R[i][n] + gap) return true; } return false; };
   for (let i = 4; i >= 0; i--) {
     if (!i) { // El pulgar busca solo: que la yema apoye, sin atravesar nada y lo más enfrente de los dedos que pueda
-      let best = 9, keep = [0, 0.1, 0.1, 0]; for (let o = 0; o <= across; o += 0.15) for (const u of [-0.25, 0, 0.25, 0.5]) for (const w of [0, 0.25, 0.5, 0.8]) for (const e of [0, 0.3, 0.7]) { pose.splice(0, 4, u, w, e, o); const c = chain(pose, 0), d = g(c[3]) - R[0][2]; if (d < -0.0005 || d - 0.012 * o > best) continue; let in0 = 0; for (const [n, t] of [[0, 0.6], [0, 1], [1, 0.5], [1, 1], [2, 0.5]]) in0 = min(in0, g(a.copy(c[n]).lerp(c[n + 1], t)) - R[0][n] * 0.9); if (in0 < -0.002) continue; const q = d - 0.012 * o + 0.003 * abs(u) + 0.002 * (w + e); if (q < best) { best = q; keep = [u, w, e, o]; } } pose.splice(0, 4, ...keep); continue; }
+      let best = 9, keep = [0, 0.1, 0.1, 0]; for (let o = 0; o <= across; o += 0.15) for (const u of [-0.25, 0, 0.25, 0.5]) for (const w of [0, 0.25, 0.5, 0.8]) for (const e of [0, 0.3, 0.7]) { pose.splice(0, 4, u, w, e, o); const c = chain(pose, 0), d = g(c[3]) - R[0][2]; if (d < -0.0005 || d - 0.012 * o > best) continue; let in0 = 0; for (const [n, t] of [[0, 0.6], [0, 1], [1, 0.5], [1, 1], [2, 0.5]]) in0 = min(in0, g(a.copy(c[n]).lerp(c[n + 1], t)) - R[0][n] * 0.9); if (in0 < -0.002) continue; const q = d - 0.012 * o + 0.003 * abs(u) + 0.002 * (w + e); if (q < best) { best = q; keep = [u, w, e, o]; } } if (best === 9) keep = around(pose, g, keep); pose.splice(0, 4, ...keep); continue; }
     const lock = [0, 0, 0], rate = [0.03 * lead, 0.036, 0.021], top = limit; for (let n = 0; n < 90; n++) for (let j = 0; j < 3; j++) { const k = i * 4 + j; if (lock[j]) continue; pose[k] += rate[j]; if (pose[k] > top[j] || touch(i, j)) { pose[k] -= rate[j]; lock[j] = 1; if (pose[k] + rate[j] <= top[j]) for (let m = 0; m < j; m++) lock[m] = 1; } }
   }
   return { pose, z };
@@ -45,6 +51,11 @@ export const TABLE = once('table', () => { const r = 0.0042, index = [0.3, 0.34,
   const O = V(-1, 0, 0).addScaledVector(T, T.x).normalize(), N = T.clone().cross(O); if (N.z < 0) N.negate(); return { pose, at: a.clone().lerp(pad, 0.38), f: [-T.y, -O.y, -N.y], p: [T.z, O.z, N.z] }; });
 // Botella: más metida en la palma que un mango, para que los dedos den la vuelta
 export const onBottle = (r) => once('bottle' + r, () => { const { pose, z } = grasp(rod(r, -0.066)); return { pose, at: V(0, -0.066, -z) }; });
+/* Vaso: los dedos lo rodean por atrás y el pulgar cierra por adelante, con un poco de aire en la palma. Abajo es más angosto.
+   size: tamaño de la mano, porque en la de un chico el mismo vaso es más grande. at: a GLASS de alto, en el eje */
+export const GLASS = 0.06;
+export const onGlass = (size) => once('glass' + size.toFixed(2), () => { const y = -0.09, rad = (x) => (0.0338 + max(-0.0035, min(0.003, x * size * 0.06))) / size, side = grasp((p) => hypot(p.y - y, p.z) - rad(p.x)).z - 0.0165, f = (p) => hypot(p.y - y, p.z + side) - rad(p.x);
+  const { pose } = grasp(f, { slide: false, limit: [1.3, 1.6, 0.95] }); pose.splice(0, 4, ...around(pose, f, [0, 0.1, 0.1, 0], (p) => 0.25 * max(0, 0.02 - p.z - side) + 0.12 * max(0, p.x * size - 0.03))); return { pose, at: V(0, y, -side), open: pose.map((v, i) => (i % 4 === 3 ? v : i < 4 ? (i ? 0 : v) : v * 0.45)) }; });
 export const onBall = (r) => once('ball' + r, () => { const { pose, z } = grasp(ball(r), { across: 0.9 }); return { pose, at: V(0.004, -0.083, -z) }; });
 /* Pellizco: yema del pulgar contra el costado del índice. at: el punto entre las dos */
 export const PINCH = once('pinch', () => { const pose = [...open(0.95, 0, 0)]; pose.splice(4, 4, 0.72, 1.12, 0.5, 0); let best = 9, keep = null; for (let o = 0; o <= 1.2; o += 0.06) for (let a = -0.2; a <= 0.5; a += 0.07) for (let b = 0; b <= 0.8; b += 0.1) { const t = [a, b, 0.25, o]; pose.splice(0, 4, ...t); const c = chain(pose, 0), d = chain(pose, 1), tip = c[3].clone().lerp(c[2], 0.15), side = d[3].clone().lerp(d[2], 0.45), e = abs(tip.distanceTo(side) - 0.0155) + 0.25 * max(0, side.x - tip.x + 0.006) + 0.0012 * abs(a) + 0.0008 * b; if (e < best) { best = e; keep = [t, tip.lerp(side, 0.5)]; } } pose.splice(0, 4, ...keep[0]); return { pose, at: keep[1] }; });
