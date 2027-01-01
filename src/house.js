@@ -2,7 +2,7 @@
 // balcón y chimenea blanca. Pocas ventanas, y una sola con luz.
 import * as THREE from 'three';
 import * as T from './textures.js';
-import { pbr } from './pbr.js';
+import { pbr, upright } from './pbr.js';
 
 export const CHIMNEY = { x: -0.75, y: 9.2, z: -3.6 }, LIVING = { x: -3.55 };
 
@@ -24,7 +24,7 @@ export function createHouse({ add, lambert, cross, scene }) {
   const rod = (a, b, t, m, parent = house) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), r = box(t, p.distanceTo(q), t, m, 0, 0, 0, parent); r.position.copy(p).add(q).multiplyScalar(0.5); r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.sub(p).normalize()); return r; };
 
   // Terraza y escalones de piedra
-  const tuftGeo = cross(0.62, 0.46), tuftMat = lambert({ map: T.grass(), alphaTest: 0.45, side: THREE.DoubleSide });
+  const tuftGeo = cross(0.62, 0.46), tuftMat = upright(lambert({ map: T.grass(), alphaTest: 0.45, side: THREE.DoubleSide }));
   box(13, 0.9, 2.5, stone, 0.2, -0.46, 1.05); box(12.6, 0.05, 2.1, deck, 0.2, 0.02, 1.05);
   for (const [i, w] of [[0, 3.1], [1, 3.5]]) box(w, 0.17, 0.5 + i * 0.1, stone, 0, -0.17 - i * 0.17, 2.5 + i * 0.42);
   for (const [x0, x1] of [[-6.25, -1.75], [1.75, 6.65]]) {

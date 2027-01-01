@@ -9,8 +9,7 @@ import { createWalker } from '../walk.js';
 import { createBuilder } from './build.js';
 import { createPlan, groundAt, UP, DOWN, X0, X1 } from './plan.js';
 import { furnish } from './furniture.js';
-import { createOutside } from './outside.js';
-import { createChores, CAN } from './chores.js';
+import { createChores } from './chores.js';
 
 const C = THREE.Color, smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -41,24 +40,16 @@ const L = {
   porch: { p: [0.95, 1.86, 0.52], c: 0xffc98e, i: 4.5, d: 6 }, bulb: { p: [3.85, DOWN + 1.8, -4.0], c: 0xffdcaa, i: 8.5, d: 8.5 }, boiler: { p: [5.1, DOWN + 0.5, -6.7], c: 0xff7a3c, i: 3, d: 3.8 },
 }, SETS = { ground: ['fire', 'lamp', 'hall', 'dining', 'kitchen', 'up'], upper: ['up', 'kids', 'bath', 'parents', 'landing', 'hall'], cellar: ['bulb', 'boiler', 'kitchen', 'stairs'] };
 
-export function createInterior({ renderer, onStep, body }) {
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 60); scene.background = new C(0x020303);
+export function createInterior({ renderer, onStep, body, yard }) {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 120); scene.background = new C(0x020303);
   const M = materials(), live = {}, b = createBuilder(scene), plan = createPlan(b, M); furnish(b, M, plan, live);
-  const outside = createOutside(scene, plan.windows); // el monte del otro lado de las ventanas
+  // El fondo: lo de afuera ya dibujado, pegado a la pantalla. Caminando por el patio trae también su profundidad, así un pino o la casa tapan lo que corresponde
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthFunc: THREE.AlwaysDepth, uniforms: { map: { value: null }, depth: { value: null }, deep: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D map,depth;uniform float deep;varying vec2 u;void main(){gl_FragColor=vec4(texture2D(map,u).rgb,1.);gl_FragDepth=deep>.5?texture2D(depth,u).r:1.;}' })); back.frustumCulled = false; back.renderOrder = -1e4; back.visible = false; back.userData.keep = true; scene.add(back);
   /* Las sombras son lo más caro de la casa: cada luz mira para los seis lados. Se rehacen solo las de las luces que están cerca de lo
      que cambió, de a una por cuadro, y cada una dibuja nada más que lo que tiene a su alcance */
   const queue = []; let casters = null; const stale = (l) => { if (l.userData.id && !queue.includes(l)) queue.push(l); };
   const touched = (at) => { for (const l of pool) if (l.userData.id && Math.abs(l.position.y - at.y) < 2.6 && Math.hypot(l.position.x - at.x, l.position.z - at.z) < l.distance * 0.62) stale(l); };
-  const chores = createChores({ scene, camera, M, loose: live.loose, touched });
-  // Porche: lo que se ve al abrir la puerta de entrada para sacar la basura
-  for (let i = 0; i < 14; i++) b.box(3.6, 0.04, 0.142, M.plank, 0.35, -0.18, 0.17 + i * 0.146, { along: 'x' }); b.box(0.98, 0.05, 0.2, M.trim, 0.25, -0.025, 0.12, { along: 'x' }); for (const x of [-1.35, -0.45, 0.95, 2.05]) b.box(0.1, 2.72, 0.1, M.beam, x, 1.18, 2.1); for (const [x, w] of [[-0.9, 0.82], [1.5, 1.02]]) { for (const y of [0.02, 0.72]) b.box(w, 0.05, 0.06, M.beam, x, y, 2.1, { along: 'x' }); for (let i = 0; i < 6; i++) b.box(0.03, 0.68, 0.03, M.beam, x - w / 2 + ((i + 0.5) * w) / 6, 0.37, 2.1); }
-  { // La fachada, para cuando se sale: tablones con los huecos de las ventanas y la puerta, zócalo de piedra, cielorraso y farol
-    const gaps = [[-0.2, 0.7, -0.1, 2.12], ...plan.windows.filter((w) => w.axis === 'x' && w.at === 0).map((w) => [w.c - w.w / 2, w.c + w.w / 2, w.y - w.H / 2, w.y + w.H / 2])], H = 0.2;
-    for (let n = 0; n < 31; n++) { const y = -0.1 + H * (n + 0.5); let run = [[X0 - 0.1, X1 + 0.1]]; for (const [a, c, lo, hi] of gaps) if (y + H / 2 > lo + 0.02 && y - H / 2 < hi - 0.02) run = run.flatMap(([p, q]) => (c <= p || a >= q ? [[p, q]] : [[p, a], [c, q]])).filter(([p, q]) => q - p > 0.03); for (const [p, q] of run) b.box(q - p, H - 0.008, 0.045, M.log, (p + q) / 2, y, 0.142, { along: 'x', rx: -0.07 }); }
-    for (const [a, c, lo, hi] of gaps) { const h = hi - lo + 0.1, door = lo < 0; for (const x of [a - 0.045, c + 0.045]) b.box(0.1, h, 0.04, M.trim, x, (lo + hi) / 2, 0.178); b.box(c - a + 0.28, 0.12, 0.05, M.trim, (a + c) / 2, hi + 0.05, 0.18, { along: 'x' }); if (!door) b.box(c - a + 0.24, 0.05, 0.1, M.trim, (a + c) / 2, lo - 0.02, 0.2, { along: 'x' }); }
-    b.box(X1 - X0 + 0.3, 0.9, 0.12, M.stone, (X0 + X1) / 2, -0.55, 0.12); b.box(X1 - X0 + 3, 0.04, 2.6, M.dirt, (X0 + X1) / 2, -0.47, 1.1); b.box(3.6, 0.2, 0.04, M.beam, 0.35, -0.28, 2.2, { along: 'x' });
-    for (let i = 0; i < 9; i++) b.box(3.9, 0.03, 0.25, M.ceil, 0.35, 2.58 - i * 0.012, 0.28 + i * 0.252, { along: 'x' }); b.box(3.9, 0.17, 0.12, M.beam, 0.35, 2.43, 2.1, { along: 'x' }); for (const x of [-1.35, 2.05]) b.box(0.1, 0.12, 2, M.beam, x, 2.46, 1.1, { along: 'z' }); for (const x of [-1.35, 2.05]) for (const y of [0.02, 0.72]) b.box(0.06, 0.05, 1.9, M.beam, x, y, 1.1, { along: 'z' }); for (const x of [-1.35, 2.05]) for (let i = 0; i < 8; i++) b.box(0.03, 0.68, 0.03, M.beam, x, 0.37, 0.28 + i * 0.23);
-    b.box(0.07, 0.2, 0.02, M.iron, 0.95, 1.86, 0.17); b.tube([[0.95, 1.92, 0.17], [0.95, 2.0, 0.22], [0.95, 1.97, 0.29]], 0.008, M.iron); b.lathe([[0, 0.05], [0.03, 0.045], [0.07, 0], [0.066, 0], [0, 0.04]], M.iron, 0.95, 1.92, 0.29); b.ball(0.034, M.bulb, 0.95, 1.9, 0.29); }
+  const chores = createChores({ scene, camera, M, loose: live.loose, touched, yard });
   b.done(); const parts = scene.children.filter((m) => m.userData.floor !== undefined);
 
   /* Los chicos: el nene sentado en la alfombra del living, la nena parada entre las dos camas. Siguen con la cabeza a quien entra. */
@@ -93,7 +84,7 @@ export function createInterior({ renderer, onStep, body }) {
   const hemi = new THREE.HemisphereLight(0xe2d6c4, 0x9a8468, 1); scene.add(hemi);
   const pool = Array.from({ length: 7 }, () => { const l = new THREE.PointLight(0xffffff, 0, 6, 1.35); l.castShadow = true; l.shadow.mapSize.setScalar(512); l.shadow.bias = -0.004; l.shadow.normalBias = 0.025; l.shadow.radius = 5; l.shadow.camera.near = 0.06; l.shadow.autoUpdate = false; l.userData = { id: null, k: 0 }; scene.add(l); return l; });
   const torch = new THREE.SpotLight(0xf6f3e2, 0, 22, 0.42, 0.75, 1.3), halo = new THREE.SpotLight(0xdfe6d6, 0, 14, 0.85, 1, 1.5); halo.target = torch.target; scene.add(torch, halo, torch.target);
-  const level = () => (walker.p.y < -0.9 ? 'cellar' : walker.p.y > 1.75 ? 'upper' : 'ground'); let now = null;
+  const level = () => (yard.out(walker.p) ? 'ground' : walker.p.y < -0.9 ? 'cellar' : walker.p.y > 1.75 ? 'upper' : 'ground'); let now = null;
   // En la planta baja la última se turna: el escritorio, la bajada al sótano o el baño, según por dónde andes
   const wanted = () => { const f = level(), p = walker.p, down = doors.find((d) => d.id === 'cellar'); return f === 'ground' ? [...SETS.ground, front.to || front.open > 0 ? 'porch' : p.x < -1 && p.z > -8.4 && !(p.z < -6.1 && p.x > -3.05) ? 'desk' : (down.open > 0 && p.x > 0.4) || (p.x > 0.4 && p.x < 1.45 && p.z < -5.2) ? 'stairs' : 'wc'] : SETS[f]; };
   const BOTH = ['hall', 'up', 'landing', 'stairs'], ball = new THREE.Sphere(); // las luces de la escalera alumbran dos pisos
@@ -109,9 +100,8 @@ export function createInterior({ renderer, onStep, body }) {
   }
 
   /* Caminar */
-  const EDGE = [[-1.38, 0.1, -1.38, 2, 0], [2.06, 0.1, 2.06, 2, 0], [-1.38, 2, 2.06, 2, 0], [CAN.x, CAN.z, CAN.x, CAN.z, 0.14]]; // la galería: las barandas y el tacho
-  const near = [], walker = createWalker({ get walls() { return near; }, wood: (p) => p.y > DOWN + 0.4, ground: (x, z) => groundAt(x, z, walker ? walker.p.y : 0), inside() {} }, onStep);
-  const collect = () => { const y = walker.p.y; near.length = 0; if (walker.p.z > -0.6 && y < 1.5) near.push(...EDGE); for (const w of plan.walls) if (y >= w.y[0] && y < w.y[1]) near.push(w.s); for (const d of doors) if (d.open < 0.6 && y >= d.wall.y[0] && y < d.wall.y[1]) near.push(d.wall.s); };
+  const near = [], walker = createWalker({ get walls() { return near; }, wood: (p) => (yard.out(p) ? yard.wood(p) : p.y > DOWN + 0.4), ground: (x, z) => (walker && yard.out({ x, z, y: walker.p.y }) ? yard.ground(x, z) : groundAt(x, z, walker ? walker.p.y : 0)), inside(p) { if (yard.out(p)) yard.keep(p); } }, onStep);
+  const collect = () => { const y = walker.p.y; near.length = 0; if (y < 1.5 && (walker.p.z > -0.6 || walker.p.x < X0)) near.push(...yard.walls); for (const w of plan.walls) if (y >= w.y[0] && y < w.y[1]) near.push(w.s); for (const d of doors) if (d.open < 0.6 && y >= d.wall.y[0] && y < d.wall.y[1]) near.push(d.wall.s); };
   const v = new THREE.Vector3(), dir = new THREE.Vector3(), q0 = new THREE.Quaternion();
   const SPOTS = [
     ...doors.map((d) => ({ at: d.mid, far: 1.75, door: d })),
@@ -132,18 +122,39 @@ export function createInterior({ renderer, onStep, body }) {
     const d = s.door; if ((d === front && !d.to && chores.hands?.kind !== 'bag') || d.id === 'tunnel') return { what: d.id }; d.to = d.to ? 0 : 1; return { what: d.to ? 'open' : 'close', id: d.id };
   }
 
-  let warned = false; const flick = (t) => 0.86 + 0.09 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 15.7 + 1) * Math.sin(t * 3.3);
+  let dazzle = 1, warned = false, was = false, wet = 0; const IN = [new C(0xe2d6c4), new C(0x9a8468)], NIGHT = [new C(0x9fb6c0), new C(0x242a24)], flick = (t) => 0.86 + 0.09 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 15.7 + 1) * Math.sin(t * 3.3);
   function shine(dt, t, reduced) {
     for (const l of pool) { const id = l.userData.id; if (!id) continue; if (l.userData.fresh) l.userData.k = Math.min(1, l.userData.k + dt * 2.2); const k = id === 'fire' || id === 'boiler' ? (reduced ? 1 : flick(t + (id === 'boiler') * 7)) : id === 'bulb' ? (reduced ? 1 : 0.96 + 0.04 * Math.sin(t * 13) * Math.sin(t * 2.3) - (Math.sin(t * 0.73) > 0.985 ? 0.55 : 0)) : 1; l.intensity = L[id].i * k * smooth(0, 1, l.userData.k) * (id === 'fire' ? 0.85 + 0.4 * chores.fire : 1); }
-    hemi.intensity = level() === 'cellar' ? 1.1 : level() === 'upper' ? 2.3 : 1.9; flame.uniforms.t.value = reduced ? 1 : t; if (!reduced) for (const m of [M.ember, M.emberGlass]) m.color.copy(m.userData.glow).multiplyScalar(0.7 + 0.35 * flick(t * 0.6));
+    hemi.intensity = level() === 'cellar' ? 1.1 : level() === 'upper' ? 2.3 : 1.9 - 1.05 * wet; hemi.color.lerpColors(IN[0], NIGHT[0], wet); hemi.groundColor.lerpColors(IN[1], NIGHT[1], wet); flame.uniforms.t.value = reduced ? 1 : t; if (!reduced) for (const m of [M.ember, M.emberGlass]) m.color.copy(m.userData.glow).multiplyScalar(0.7 + 0.35 * flick(t * 0.6));
+  }
+  /* Qué pedazo de pantalla ocupan las ventanas (y la puerta de entrada abierta) que se ven desde acá: null si no se ve ninguna */
+  const holes = [...plan.windows, { axis: 'x', at: 0, c: 0.25, w: 0.9, H: 2.12, y: 1.06, door: true }], v4 = new THREE.Vector4(), pv = new THREE.Matrix4(), from = { x: 0, z: 0 };
+  function onScreen(h, rect) {
+    let x0 = 9, y0 = 9, x1 = -9, y1 = -9, n = 0; for (const a of [-1, 1]) for (const e of [-1, 1]) { const q = h.c + (a * h.w) / 2; v4.set(h.axis === 'x' ? q : h.at, h.y + (e * h.H) / 2, h.axis === 'x' ? h.at : q, 1).applyMatrix4(pv); if (v4.w < 0.02) continue; n++; x0 = Math.min(x0, v4.x / v4.w); x1 = Math.max(x1, v4.x / v4.w); y0 = Math.min(y0, v4.y / v4.w); y1 = Math.max(y1, v4.y / v4.w); }
+    if (!n) return false; if (n < 4) { x0 = y0 = -1; x1 = y1 = 1; } if (x0 >= 1 || y0 >= 1 || x1 <= -1 || y1 <= -1) return false; rect[0] = Math.min(rect[0], Math.max(-1, x0)); rect[1] = Math.min(rect[1], Math.max(-1, y0)); rect[2] = Math.max(rect[2], Math.min(1, x1)); rect[3] = Math.max(rect[3], Math.min(1, y1)); return true;
+  }
+  function clear(h) { // ¿hay alguna línea libre hasta el hueco?
+    const c = camera.position, up = h.y > 2.9; for (let i = 0; i < 7; i++) { const q = h.c + (i / 6 - 0.5) * h.w * 0.94, X = h.axis === 'x' ? q : h.at, Z = h.axis === 'x' ? h.at : q, l = Math.hypot(X - c.x, Z - c.z) || 1, k = Math.max(0, 1 - 0.2 / l); from.x = c.x + (X - c.x) * k; from.z = c.z + (Z - c.z) * k; const hit = (w) => (up ? w.y[1] > 8 : w.y[0] > -1 && w.y[1] < 2) && crosses(c, from, w.s); if (!plan.walls.some((w) => !w.low && !w.see && hit(w)) && !doors.some((d) => d.open < 0.02 && d !== front && hit(d.wall))) return true; }
+    return false;
+  }
+  function lookout() {
+    const y = walker.p.y; if (y < -1.4) return null; pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()); const r = [1, 1, -1, -1]; let any = false;
+    for (const h of holes) { if (h.door ? front.open <= 0 || y > 2 : h.y > 2.9 ? y < 0.4 : y > 2.5) continue; if (clear(h) && onScreen(h, r)) any = true; } return any ? r : null;
   }
   return {
+    lookout, get outdoors() { return yard.out(walker.p) && camera.position.z * (walker.p.x > X0 ? 1 : 0) > -0.02; },
+    doorway() { pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()); return camera.position.z > 0 && onScreen({ axis: 'x', at: 0, c: 0.25, w: 1.3, H: 2.4, y: 1.15 }, [1, 1, -1, -1]); },
+    backdrop(rt, deep) { back.visible = !!rt; if (rt) { back.material.uniforms.map.value = rt.texture; back.material.uniforms.depth.value = rt.depthTexture; back.material.uniforms.deep.value = deep ? 1 : 0; } },
+    // Afuera, del interior queda solo lo que llevás encima; y por la puerta se ve la casa sin vos
+    only(fn) { const off = scene.children.filter((o) => o.visible && !o.isLight && !o.userData.keep); for (const o of off) o.visible = false; fn(); for (const o of off) o.visible = true; },
+    without(fn) { const off = scene.children.filter((o) => o.visible && o.userData.keep); for (const o of off) o.visible = false; fn(); for (const o of off) o.visible = true; },
+    glare() { const p = walker.p, d = Math.hypot(yard.can.x - p.x, yard.can.z - p.z) - 0.5, a = Math.atan2(-(yard.can.x - p.x), -(yard.can.z - p.z)) - p.yaw; const k = 0.1 + 0.9 * (Math.cos(a) > 0.5 ? smooth(0.2, 7, d) : 1); dazzle += ((yard.near ? 0.06 : 1) - dazzle) * (yard.near ? 0.5 : 0.04); return Math.min(k, Math.max(0.04, k * dazzle * (1 + 9 * (1 - dazzle) * smooth(0.8, 5, d)))); }, // de cerca, el contenedor no se quema
     scene, camera, walker, doors, kids, chores, use, aimed, get reading() { return !!holding; }, get dining() { return dining; }, get level() { return level(); }, M, pool,
     // La cena: los tres sentados. Al terminar, cada chico vuelve a lo suyo
     dine(on) { dining = on; walker.release(); const p = walker.p, s = chores.seat; if (on) { kids[0].sit([3.47, 0.5, -2.72], 0); kids[1].sit([4.37, 0.45, -2.72], 0); p.y = 0; walker.reset(s.x + 0.1, s.z + 0.42, -0.35); p.pitch = -0.42; chores.dine(true); } else { for (const k of kids) k.sit(); walker.reset(2.55, -0.75, -2.3); chores.ate(); } for (const l of pool) stale(l); },
     start() { holding = null; dining = false; for (const o of Object.values(sheets)) o.held = 0; for (const k of kids) k.sit(); chores.reset(); now = null; for (const d of doors) { d.open = d.to = 0; d.root.rotation.y = d.base; } walker.p.y = 0; walker.reset(0.05, -0.75, 0); move(wanted()); for (const l of pool) if (l.userData.id) { l.userData.k = 1; l.userData.fresh = true; l.shadow.needsUpdate = true; } queue.length = 0; if (casters) for (const m of casters) m.castShadow = true; front.root.visible = true; },
     // La entrada vista desde el porche, mientras se abre la puerta. La hoja es la de afuera
-    glimpse(dt, t, reduced) { front.root.visible = false; torch.intensity = halo.intensity = 0; outside.update(reduced ? 1 : t, 0); for (const k of kids) k.move(dt, reduced ? 1 : t, walker.p); shine(dt, t, reduced); },
+    glimpse(dt, t, reduced) { front.root.visible = false; torch.intensity = halo.intensity = 0; for (const k of kids) k.move(dt, reduced ? 1 : t, walker.p); shine(dt, t, reduced); },
     // Los programas de la placa se arman en segundo plano, con la pantalla en negro
     ready: async (all) => { await renderer.compileAsync(scene, camera).catch(() => {}); if (!all) return;
       // Un cuadro con todo a la vista: así lo que aparece recién al usarlo ya está en la placa y no da un tirón
@@ -151,17 +162,17 @@ export function createInterior({ renderer, onStep, body }) {
     spotsAll: SPOTS, // para probar
     // Para probar y sacar capturas
     put(x, y, z, yaw, pitch = 0) { walker.p.y = y; walker.reset(x, z, yaw); walker.p.pitch = pitch; },
-    quality(o) { outside.quality(o.trees); const n = o.shadow > 1024 ? 1024 : 512; for (const l of pool) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.setScalar(n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } if (casters) for (const m of casters) m.castShadow = true; },
+    quality(o) { const n = o.shadow > 1024 ? 1024 : 512; for (const l of pool) if (l.shadow.mapSize.x !== n) { l.shadow.mapSize.setScalar(n); l.shadow.map?.dispose(); l.shadow.map = null; l.shadow.needsUpdate = true; } if (casters) for (const m of casters) m.castShadow = true; },
     resize(a) { camera.aspect = a; camera.updateProjectionMatrix(); },
     update(dt, t, s, reduced) {
       if (!s.paused && dining) walker.p.eye = 1.16; else if (!s.paused) { collect(); if (holding) { const p = walker.p; p.vx = p.vz = 0; p.moving = p.running = false; p.bob *= 0.9; p.pitch += (-0.12 - p.pitch) * (1 - Math.exp(-dt * 5)); } else if (!chores.steer(dt, walker)) walker.update(dt, reduced); }
       { const want = wanted(); if (want.join() !== now) move(want); } { const y = walker.p.y; for (const m of parts) m.visible = m.userData.floor === 0 ? y < 0.6 : m.userData.floor === 2 ? y > -1.2 : true; }
-      outside.update(reduced ? 1 : t, walker.p.y);
       for (const k of kids) k.move(dt, reduced ? 1 : t, walker.p);
       // Con la bolsa ya tirada, al volver a entrar se cierra la puerta
-      if (front.to && chores.state.trash && walker.p.z < -0.6) chores.host.shutFront(); if (walker.p.z > 1.45 && Math.abs(walker.p.x - 0.25) < 0.75 && !warned) { warned = true; chores.host.say('No me voy a alejar, que los chicos están adentro.', 3000); } if (walker.p.z < 0) warned = false;
+      if (front.to && chores.state.trash && walker.p.z < -0.6 && !yard.out(walker.p)) chores.host.shutFront(); if (yard.far && !warned) { warned = true; chores.host.say('No me voy a alejar, que los chicos están adentro.', 3000); } if (walker.p.z < 0 && !yard.out(walker.p)) warned = false;
+      { const o = yard.out(walker.p); if (o !== was) { was = o; chores.host.yard?.(o); } wet += ((o ? 1 : 0) - wet) * (1 - Math.exp(-dt * 3)); }
       let swing = false; for (const d of doors) if (d.open !== d.to) { d.open += Math.sign(d.to - d.open) * Math.min(Math.abs(d.to - d.open), dt * 1.15); d.root.rotation.y = d.base + (d.axis === 'x' ? -1 : 1) * d.side * 1.75 * smooth(0, 1, d.open) * (d.axis === 'x' ? 1 : 1); swing = true; }
-      chores.update(dt, t, walker.p, reduced);
+      chores.update(dt, t, walker.p, reduced); yard.tick(dt, t, camera.position); if (yard.jolt) { s.jolt = yard.jolt; yard.jolt = 0; }
       { const k = 0.8 + 0.42 * chores.fire; if (fire.userData.k !== k) { fire.userData.k = k; for (const m of fire.children) { const h = m.geometry.parameters.height; m.userData.y ??= m.position.y; m.scale.setScalar(k); m.position.y = m.userData.y + (h * (k - 1)) / 2; } } }
       if (swing) for (const l of pool) if (l.position.distanceTo(v.set(walker.p.x, walker.p.y + 1, walker.p.z)) < 5) stale(l);
       redraw();

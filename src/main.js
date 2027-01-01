@@ -139,7 +139,10 @@ async function enterHouse() {
 // Los quehaceres le avisan a la pantalla qué se dijo, qué sonó y qué falta
 // El listado aparece al leer la nota y queda. Lo que se completa se tacha y al ratito se va
 let folded = false, taskTimers = []; const rows = new Map();
-function hostChores() { hideTasks(true); stage.indoors.chores.host = { gust(on) { audio.draft(on); audio.creakDoor(); if (!on) setTimeout(() => audio.shut(), 750); }, sfx: audio.sfx, simmer: audio.simmer, caption, say: (text, ms) => say(text, ms), changed: drawTasks, dinner }; }
+function hostChores() { hideTasks(true); stage.indoors.chores.host = { gust(on) { audio.draft(on); audio.creakDoor(); if (!on) setTimeout(() => audio.shut(), 750); }, sfx: audio.sfx, simmer: audio.simmer, caption, say: (text, ms) => say(text, ms), changed: drawTasks, dinner }; stage.indoors.chores.host = { yard: outside }; }
+// Al salir al patio se oye el monte y no el reloj; y ahí hace falta la linterna
+let lampTip = false;
+function outside(on) { audio.hush(!on); audio.indoors(!on); if (on && !lampTip) { lampTip = true; caption('[F: linterna]', 4200); } }
 function hideTasks(clean) { $('#tasks').classList.remove('on'); if (!clean) return; folded = false; taskTimers.forEach(clearTimeout); taskTimers = []; rows.clear(); $('#tasks ul').replaceChildren(); }
 function drawTasks() {
   const c = stage.indoors.chores; if (!c.state.seen) return; const ul = $('#tasks ul'), list = c.tasks(); let prev = null;

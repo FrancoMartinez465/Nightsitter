@@ -17,6 +17,7 @@ import { createTrail, START, FIGURE_AT, HIDE, bendX, rise, creekBed, valley, BED
 import { createDrive } from './drive.js';
 import { createInterior } from './interior/index.js';
 import { createVolume } from './volume.js';
+import { createPatio } from './patio.js';
 import { settings } from './settings.js';
 import { bakeMaterials, pbr, patch, upright, rounded, setLite, uvs } from './pbr.js';
 
@@ -37,7 +38,11 @@ const slopeAt = (x, z) => {
   const g = hill + smooth(1.6, 5, d) * 0.35 + (d > 1.7 ? Math.sin(x * 1.3) * Math.cos(z * 1.1) * 0.09 : -0.05 * Math.exp(-(((d - 0.75) * 5) ** 2))) + smooth(12, 40, Math.abs(x - mid)) * 4 * valley(x, z) + rise(z), k = creekBed(x, z); return g + (BED + Math.sin(x * 2.1) * 0.05 - g) * k;
 };
 YARD.y = slopeAt(3.4, -13.5);
-const height = (x, z) => { const g = slopeAt(x, z), k = 1 - smooth(7.5, 11.5, Math.hypot(x - YARD.x, z - YARD.z)); return g + (YARD.y - g) * k; };
+const plain = (x, z) => { const g = slopeAt(x, z), k = 1 - smooth(7.5, 11.5, Math.hypot(x - YARD.x, z - YARD.z)); return g + (YARD.y - g) * k; };
+// El lugar del contenedor, al costado de la casa: una explanada, y el senderito de tierra que llega desde los escalones
+const PAD = { x: -3.51, z: -21.74 }, LANE = [[2.6, -13.9], [-1.1, -14.9], [-3.2, -17.2], [-3.5, -20.4]]; PAD.y = plain(-3.2, -19.9);
+const height = (x, z) => { const g = plain(x, z), k = 1 - smooth(1.9, 5.5, Math.hypot(x - PAD.x, z - PAD.z)); return g + (PAD.y - g) * k; };
+const lane = (x, z) => { let d = Math.hypot(x - PAD.x, z - PAD.z) - 1.1; for (let i = 1; i < LANE.length; i++) { const [a, b] = LANE[i - 1], [c, e] = LANE[i], X = c - a, Z = e - b, t = Math.min(1, Math.max(0, ((x - a) * X + (z - b) * Z) / (X * X + Z * Z))); d = Math.min(d, Math.hypot(x - a - X * t, z - b - Z * t)); } return d; };
 
 export async function createScene(canvas, reduced, onStep) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -58,8 +63,8 @@ export async function createScene(canvas, reduced, onStep) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     pos.setY(i, height(x, z));
-    blend[i] = smooth(1.2, 2.4, Math.abs(x - roadX(z)));
-    cc.copy(dirt).lerp(moss, smooth(1.1, 2.3, Math.abs(x - roadX(z)))).toArray(col, i * 3);
+    const path = smooth(0.5, 1.5, lane(x, z)); blend[i] = smooth(1.2, 2.4, Math.abs(x - roadX(z))) * (0.25 + 0.75 * path);
+    cc.copy(dirt).lerp(moss, smooth(1.1, 2.3, Math.abs(x - roadX(z))) * (0.2 + 0.8 * path)).toArray(col, i * 3);
   }
   gg.setAttribute('color', new THREE.BufferAttribute(col, 3)); gg.setAttribute('blend', new THREE.BufferAttribute(blend, 1)); uvs(gg, 44, 40); gg.computeVertexNormals();
   add(gg, pbr('dirt', { over: 'floor', vertexColors: true })).receiveShadow = true;
@@ -99,6 +104,7 @@ export async function createScene(canvas, reduced, onStep) {
     const front = x < 0.6 && x > -4 && z > -4.6 && z < 5;
     return [x, z, front ? rnd(0.3, 0.5) : rnd(0.55, 1.35)];
   });
+  for (let i = 0; i < GRASS; i++) { tufts.getMatrixAt(i, m4); const e = m4.elements; if (lane(e[12], e[14]) < 0.95) { m4.makeScale(0, 0, 0); tufts.setMatrixAt(i, m4); } } // en el senderito no crece
   const crownG = cross(6.5, 13, 3), walls = []; // con qué se choca al caminar: [x1, z1, x2, z2, grosor]
   const bark = T.wood(true), trunk = rounded(pbr('bark', { color: 0xcdc0b2 }));
   for (const [x, z, r] of [[-4.2, -7, 0.22], [-6, -10.5, 0.3], [-3.6, -13, 0.2], [5.6, -7.5, 0.26], [9.6, -5, 0.3], [11.6, -11, 0.24], [-7.5, -5.5, 0.28], [10.5, -7, 0.3], [6.2, -2.4, 0.24], [-5, 6, 0.3], [5.6, 7, 0.26], [-3.8, 9.5, 0.22], [4.4, 11, 0.24]]) {
@@ -210,6 +216,7 @@ export async function createScene(canvas, reduced, onStep) {
     },
   }, onStep);
 
+  const patio = createPatio({ house, height: (x, z) => height(...world(x, z)) - house.position.y });
   const note = createNote({ scene, house, door, lock, renderer, mount: (p, q, inHouse) => inHouse(p, 0.24, 1.5, 0.155, q, 0, 0, -0.035) });
   // La nota del árbol caído, clavada en el tronco, y la linterna abajo
   const lamp = new THREE.Group(), log = trail.log(), logQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan2(-log.n.y, Math.hypot(log.n.x, log.n.z)), Math.atan2(log.n.x, log.n.z), 0.05, 'YXZ')), logYaw = Math.atan2(log.n.x, log.n.z);
@@ -221,9 +228,10 @@ export async function createScene(canvas, reduced, onStep) {
   const NIGHT = { fog: new THREE.Color(0x0a100e), up: new THREE.Color(0x8fa6a0), down: new THREE.Color(0x1a1d16), sun: new THREE.Color(0xa9c0cc) }, DUSK = { fog: new THREE.Color(0.075, 0.062, 0.066), up: new THREE.Color(0xb3a6b4), down: new THREE.Color(0x3a3026), sun: new THREE.Color(0xe79a72) };
   const DEEP = new THREE.Color(0.021, 0.031, 0.04); let lowY = 0;
   function daylight(day) {
-    heaven.uniforms.wood.value = s?.walking ? 1 : 0; heaven.set(day); heaven.haze(scene.fog, (s?.walking ? 0.105 : 0.05) * day + 0.012, s?.walking ? DEEP : NIGHT.fog, day, (s?.walking ? 0.34 : 0.16) * day); scene.fog.density = s?.walking ? 0.029 - 0.009 * day : 0.036 - 0.014 * day; if (!s?.walking) heaven.low(0, 0);
+    const wood = s?.walking || s?.inside; // en la casa, afuera sigue siendo la noche a la que llegaste
+    heaven.uniforms.wood.value = wood ? 1 : 0; heaven.set(day); heaven.haze(scene.fog, (wood ? 0.105 : 0.05) * day + 0.012, wood ? DEEP : NIGHT.fog, day, (wood ? 0.34 : 0.16) * day); scene.fog.density = wood ? 0.029 - 0.009 * day : 0.036 - 0.014 * day; if (!wood) heaven.low(0, 0);
     hemi.color.copy(NIGHT.up).lerp(DUSK.up, day); hemi.groundColor.copy(NIGHT.down).lerp(DUSK.down, day); hemi.intensity = 0.34 + 3.2 * day; moon.color.copy(NIGHT.sun).lerp(DUSK.sun, day); moon.intensity = 0.3 + 1.6 * day;
-    if (s.walking) { hemi.intensity = 1.5 + 2.7 * day; moon.color.copy(PALE).lerp(DUSK.sun, day * 0.5); moon.intensity = 2.5 + 0.4 * day; } trail.sheen.set(0.03, 0.045, 0.055).multiplyScalar(1 + 5 * day);
+    if (wood) { hemi.intensity = 1.5 + 2.7 * day; moon.color.copy(PALE).lerp(DUSK.sun, day * 0.5); moon.intensity = 2.5 + 0.4 * day; } trail.sheen.set(0.03, 0.045, 0.055).multiplyScalar(1 + 5 * day);
   }
   // El auto y sus faros: atrás del cartel en el menú, al principio del camino en la caminata
   function parkCar(far) {
@@ -250,7 +258,7 @@ export async function createScene(canvas, reduced, onStep) {
     const back = portrait ? Math.max(0, 1.12 / wide - 3.7) : Math.max(0, 1.75 / wide - 2.2);
     const signX = portrait ? -1.2 : -1.35 + Math.min(1.5, (3.7 + back) * wide * 0.5);
     placeHouse(portrait);
-    mound.visible = portrait;
+    mound.visible = portrait; patio.place();
     views = {
       menu: { x: portrait ? -1.0 : 0, y: 1.62, z: back, yaw: Math.atan2(-(signX - (portrait ? -1 : 0)), 3.7 + back), pitch: portrait ? 0.1 : -0.02 },
       options: { x: 0.6, y: 1.6, z: -0.4, yaw: portrait ? -0.8 : -0.42, pitch: -0.05 },
@@ -273,7 +281,7 @@ export async function createScene(canvas, reduced, onStep) {
   function setQuality(name) {
     people.forEach((p) => p.firstPerson(false));
     quality = QUALITY[name] ? name : 'mid'; const o = QUALITY[quality]; bakeMaterials(renderer, o.tex); torch.castShadow = !!o.lamp; if (o.lamp) torch.shadow.mapSize.setScalar(o.lamp); torch.shadow.map?.dispose(); torch.shadow.map = null; torch.shadow.needsUpdate = true;
-    pines.count = TREES * o.trees; tufts.count = GRASS * o.grass; trail.quality(o); drive.quality(o); indoors?.quality(o); setLite(name === 'low', scene, drive.scene, ...(indoors ? [indoors.scene] : []));
+    pines.count = TREES * o.trees; tufts.count = GRASS * o.grass; trail.quality(o); drive.quality(o); indoors?.quality(o); patio.quality(name === 'low'); setLite(name === 'low', scene, drive.scene, ...(indoors ? [indoors.scene] : []));
     beams.shadow.mapSize.set(o.shadow, o.shadow); beams.shadow.map?.dispose(); beams.shadow.map = null; moon.shadow.mapSize.setScalar(o.shadow); moon.shadow.map?.dispose(); moon.shadow.map = null; layout();
   }
 
@@ -287,14 +295,14 @@ export async function createScene(canvas, reduced, onStep) {
   function finish(what, eye, t, dt) {
     s.dark += (s.darkTo - s.dark) * (reduced ? 1 : 1 - Math.exp(-dt * s.darkRate));
     post2.uniforms.dark.value = s.dark; post2.uniforms.tired.value = s.walking || s.inside ? (s.inside ? indoors.walker : walker).p.tired ** 2 * (0.75 + 0.25 * Math.sin(t * 7)) : 0; post2.uniforms.time.value = reduced ? 1 : t;
-    const foggy = what === scene && volume.on; mist.forEach((m) => { m.visible = !volume.on && !(s.walking && note.st.open > 0); }); // con la puerta abierta, la bruma no se mete en la entrada
-    renderer.setRenderTarget(target); renderer.render(what, eye);
+    const yard = s.inside && indoors.outdoors, foggy = (what === scene || yard) && volume.on; if (yard) eye = camera; mist.forEach((m) => { m.visible = !volume.on && !(s.walking && note.st.open > 0); }); // con la puerta abierta, la bruma no se mete en la entrada
+    renderer.setRenderTarget(target); renderer.render(what, yard ? indoors.camera : eye);
     if (foggy) {
       // Poca al bajar del auto; al llegar al campo de la casa se vuelve espesa
-      const z = eye.position.z, day = heaven.uniforms.day.value, U = volume.uniforms, near = s.walking ? smooth(230, 40, z) : 0.62;
-      U.amount.value = 0.035 + 0.1 * near; U.floorY.value += ((s.walking ? walker.p.y : height(0.5, z)) - U.floorY.value) * (1 - Math.exp(-dt * 2)); U.time.value = reduced ? 0 : t;
+      const z = eye.position.z, day = heaven.uniforms.day.value, U = volume.uniforms, near = s.walking || yard ? smooth(230, 40, z) : 0.62;
+      U.amount.value = 0.035 + 0.1 * near; U.floorY.value += ((s.walking ? walker.p.y : yard ? house.position.y - 0.4 : height(0.5, z)) - U.floorY.value) * (1 - Math.exp(-dt * 2)); U.time.value = reduced ? 0 : t;
       U.ambient.value.set(0.011 + 0.05 * day, 0.0155 + 0.042 * day, 0.0165 + 0.046 * day).multiplyScalar(1 + 0.9 * near); U.sunDir.value.copy(heaven.uniforms.sun.value); U.sunGlow.value.fromArray(heaven.tint.sun).multiplyScalar(0.12 * day);
-      volume.spot(0, torch, s.walking ? 0.0007 : 0.001); volume.spot(1, beams, 0.0016); volume.lamp(0, winLight, 0.03); volume.lamp(1, doorLight, 0.03);
+      volume.spot(0, torch, s.walking || yard ? 0.0007 : 0.001); volume.spot(1, beams, 0.0016); volume.lamp(0, winLight, 0.03); volume.lamp(1, doorLight, 0.03);
       volume.render(eye, target.depthTexture);
     }
     if (contact.on) contact.render(eye, target.depthTexture);
@@ -365,30 +373,66 @@ export async function createScene(canvas, reduced, onStep) {
   /* Adentro de la casa: otra escena, con sus luces. Se arma la primera vez que se entra */
   function inHands(cam, w, t, dt, light, wide) {
     embody(cam, w, t, dt, reduced ? 0 : Math.sin(t * 1.1) * 0.008); cam.updateMatrixWorld(); const down = 1 - 0.7 * Math.min(1, Math.max(0, -w.pitch - 0.3) / 0.7), power = s.light * down;
-    light.position.copy(cam.position).add(v.set(0.2, -0.16, 0.25).applyQuaternion(cam.quaternion)); wide.position.copy(light.position); cam.getWorldDirection(look); want.copy(cam.position).addScaledVector(look, 6); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 14)); light.target.position.copy(aim); light.intensity = 17 * power; wide.intensity = 7 * power;
+    light.position.copy(cam.position).add(v.set(0.2, -0.16, 0.25).applyQuaternion(cam.quaternion)); wide.position.copy(light.position); cam.getWorldDirection(look); want.copy(cam.position).addScaledVector(look, 6); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 14)); light.target.position.copy(aim); { const k = indoors.outdoors ? 0.4 : 1; light.intensity = 17 * power * k; wide.intensity = 7 * power * k; }
     const M = people[me].meshes; for (const n of ['skin', 'flesh', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n]?.material; if (!c) continue; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(1 - 0.75 * s.light); }
     people[me].pinch(false); people[me].hold(indoors.chores.arms(cam, w, s.paused ? 0 : dt, people[me].handSize));
   }
-  function build() { if (indoors) return; indoors = createInterior({ renderer, onStep, body: inHands }); indoors.quality(QUALITY[quality]); setLite(quality === 'low', indoors.scene); }
+  function build() { if (indoors) return; indoors = createInterior({ renderer, onStep, body: inHands, yard: patio }); indoors.quality(QUALITY[quality]); setLite(quality === 'low', indoors.scene); }
   // La entrada de la casa vista por la puerta: el interior dibujado con esta misma cámara, sin nada de lo que queda de este lado de la pared
   const peekRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), eye = new THREE.PerspectiveCamera(), cut = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(); eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false; hallway.map.value = peekRT.texture; let peeked = false;
-  function peekIn(t, dt) {
-    if (peekRT.width !== target.width || peekRT.height !== target.height) peekRT.setSize(target.width, target.height); hallway.size.value.set(target.width, target.height);
+  function peekIn(t, dt, live) {
+    if (live && !indoors.doorway()) return; if (peekRT.width !== target.width || peekRT.height !== target.height) peekRT.setSize(target.width, target.height); hallway.size.value.set(target.width, target.height);
     house.updateWorldMatrix(true, false); eye.matrixWorld.copy(house.matrixWorld).invert().multiply(camera.matrixWorld); eye.matrixWorldInverse.copy(eye.matrixWorld).invert(); eye.projectionMatrix.copy(camera.projectionMatrix);
     cut.normal.set(0, 0, -1); cut.constant = -0.12; cut.applyMatrix4(eye.matrixWorldInverse); clip.set(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant); // el plano cercano, apoyado en la pared del frente
     const e = eye.projectionMatrix.elements; q4.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); clip.multiplyScalar(2 / clip.dot(q4)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-    indoors.glimpse(dt, t, reduced); renderer.setRenderTarget(peekRT); renderer.render(indoors.scene, eye); peeked = true;
+    if (live) return indoors.without(() => { renderer.setRenderTarget(peekRT); renderer.render(indoors.scene, eye); }); indoors.glimpse(dt, t, reduced); renderer.setRenderTarget(peekRT); renderer.render(indoors.scene, eye); peeked = true;
   }
   function enterHouse() {
     build(); peekRT.setSize(4, 4); peeked = false;
-    note.stop(); first.stop(); haunt(null); s.walking = false; s.inside = true; s.light = 0; s.torchOn = false; people.forEach((p, i) => { p.group.visible = i === me; }); indoors.scene.add(people[me].group); people[me].meshes.metal.visible = true; indoors.resize(W / H); aim.set(0, 1.5, -6); indoors.start(); renderer.setRenderTarget(target); casts(false); return indoors.ready(true);
+    note.stop(); first.stop(); haunt(null); s.walking = false; s.inside = true; s.light = 0; s.torchOn = false; people.forEach((p, i) => { p.group.visible = i === me; }); indoors.scene.add(people[me].group); people[me].meshes.metal.visible = true; indoors.resize(W / H); aim.set(0, 1.5, -6); indoors.start(); people[me].group.userData.keep = true; renderer.setRenderTarget(target); casts(false); const done = indoors.ready(true); settle(); return done;
   }
   // Adentro tu cuerpo no hace sombra: las de la casa no se rehacen en cada cuadro, y la tuya quedaba congelada en la pared
   function casts(on) { for (const m of Object.values(people[me].meshes)) { m.userData.casts ??= m.castShadow; m.castShadow = on && m.userData.casts; } }
-  function leaveHouse() { if (!s.inside) return; s.inside = false; casts(true); post2.uniforms.contactOn.value = contact.on ? 1 : 0; people[me].hold({ L: { k: 0 }, R: { k: 0 } }); people.forEach((p) => scene.add(p.group)); }
+  function leaveHouse() { if (!s.inside) return; s.inside = false; casts(true); rim(true); door.visible = true; torch.intensity = halo.intensity = 0; post2.uniforms.contactOn.value = contact.on ? 1 : 0; people[me].hold({ L: { k: 0 }, R: { k: 0 } }); people.forEach((p) => scene.add(p.group)); }
+
+  // Lo que se mueve solo en el monte y en la casa vista de afuera
+  function breeze(t) {
+    if (!reduced) wind.value = t;
+    const lamp = s.houseLit ? (reduced ? 1 : 0.93 + Math.sin(t * 7.3) * Math.sin(t * 2.1) * 0.07) : 0;
+    for (const m of room) m.color.copy(m.userData.base).multiplyScalar(0.95 * lamp + 0.004);
+    winGlow.material.opacity = 0.1 * lamp; winLight.intensity = 20 * lamp; doorLight.intensity = 6 * lamp;
+    house.userData.chair.rotation.x = reduced ? 0 : Math.sin(t * 1.5) * 0.09 * (0.5 + 0.5 * Math.sin(t * 0.21));
+    for (const m of smoke) { const a = reduced ? m.userData.o : (t * 0.06 + m.userData.o) % 1; m.position.set(CHIMNEY.x + a * a * 2.6, CHIMNEY.y + 0.2 + a * 4, CHIMNEY.z); m.scale.setScalar(0.7 + a * 3); m.material.opacity = Math.sin(a * Math.PI) * 0.16; }
+    if (!reduced) mist.forEach((m, i) => { m.position.x = m.userData.x + Math.sin(t * 0.05 + i * 2) * 2.4; });
+  }
+
+  /* El afuera, visto desde adentro o caminando por el patio: es el mismo monte y el mismo camino por donde llegaste. Se dibuja aparte, con
+     la cámara en ese lugar de la casa, y el interior lo usa de fondo. De adentro, solo el pedazo de pantalla que ocupan las ventanas */
+  const yardRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }), shell = [], bb = new THREE.Box3(), into = new THREE.Matrix4(), rel = new THREE.Matrix4();
+  function findShell() { // las paredes, las ventanas y el living de mentira: de adentro taparían la vista
+    if (shell.length) return; house.updateWorldMatrix(true, true); into.copy(house.matrixWorld).invert();
+    house.traverse((o) => { if (!o.isMesh || o === mound || o.userData.yard) return; o.geometry.boundingBox ?? o.geometry.computeBoundingBox(); bb.copy(o.geometry.boundingBox).applyMatrix4(rel.multiplyMatrices(into, o.matrixWorld)); let d = o.parent; while (d && d !== door) d = d.parent; if (d || (bb.min.z < 0.2 && bb.max.z < 0.45)) shell.push(o); }); shell.push(winGlow);
+  }
+  const rim = (on) => { for (const o of shell) o.visible = on; };
+  function abroad(t, dt) {
+    const p = indoors.walker.p, out = indoors.outdoors, r = out ? [-1, -1, 1, 1] : indoors.lookout(); indoors.backdrop(r && yardRT, out); if (!r) return;
+    const w = target.width, h = target.height; if (yardRT.width !== w || yardRT.height !== h || yardRT.samples !== target.samples) { yardRT.dispose(); yardRT.samples = target.samples; yardRT.setSize(w, h); }
+    const x0 = Math.max(0, Math.floor((r[0] * 0.5 + 0.5) * w) - 2), y0 = Math.max(0, Math.floor((r[1] * 0.5 + 0.5) * h) - 2); yardRT.scissorTest = !out; yardRT.scissor.set(x0, y0, Math.min(w, Math.ceil((r[2] * 0.5 + 0.5) * w) + 2) - x0, Math.min(h, Math.ceil((r[3] * 0.5 + 0.5) * h) + 2) - y0);
+    house.updateWorldMatrix(true, false); into.multiplyMatrices(house.matrixWorld, indoors.camera.matrixWorld).decompose(camera.position, camera.quaternion, v); camera.updateMatrixWorld(); camera.projectionMatrix.copy(indoors.camera.projectionMatrix); camera.projectionMatrixInverse.copy(indoors.camera.projectionMatrixInverse);
+    sky.position.copy(camera.position); heaven.low(0.03, house.position.y - 0.7); trail.update(camera.position.z, t, reduced); breeze(t); disc.visible = true;
+    let power = out ? s.light : 0; if (power) { camera.getWorldDirection(look); torch.position.copy(camera.position).add(v.set(0.24, -0.2, 0.9).applyQuaternion(camera.quaternion)); halo.position.copy(torch.position); torch.target.position.copy(camera.position).addScaledVector(look, 9); power *= (1 - 0.78 * Math.min(1, Math.max(0, -p.pitch - 0.3) / 0.7)) * indoors.glare(); torch.angle = 0.44; halo.angle = 0.85; }
+    torch.intensity = 104 * power; halo.intensity = 60 * power; torch.shadow.needsUpdate = torch.castShadow && power > 0;
+    rim(out); door.visible = false; if (out) peekIn(t, dt, true); if (out && patio.stir) moon.shadow.needsUpdate = true;
+    renderer.setRenderTarget(yardRT); renderer.render(scene, camera);
+  }
+  // Al entrar, el patio queda como estaba: de noche, sin el auto ni el cartel, con las sombras de la luna ya hechas
+  function settle() {
+    findShell(); patio.warm(true); indoors.camera.updateMatrixWorld(); planks.forEach((p) => { p.visible = false; }); sign.visible = car.visible = false; beams.intensity = rear.intensity = 0; daylight(0); for (const m of room) m.color.copy(m.userData.base).multiplyScalar(0.95);
+    const [x, z] = world(-4, 0.5); moon.target.position.set(x, house.position.y, z); moon.position.copy(moon.target.position).addScaledVector(MOON, 1.7); rim(true); door.visible = true; moon.shadow.needsUpdate = beams.shadow.needsUpdate = true; camera.updateMatrixWorld(); yardRT.samples = target.samples; yardRT.setSize(target.width, target.height); yardRT.scissorTest = false; renderer.setRenderTarget(yardRT); renderer.render(scene, camera); patio.warm(false);
+  }
 
   function frame(t, dt) {
-    if (s.inside) { indoors.update(s.paused ? 0 : dt, t, s, reduced); if (contact.on) post2.uniforms.contactOn.value = 1 - 0.75 * indoors.chores.chill; /* la luz de la heladera llega a los rincones */ return finish(indoors.scene, indoors.camera, t, dt); }
+    if (s.inside) { indoors.update(s.paused ? 0 : dt, t, s, reduced); abroad(t, dt); if (contact.on) post2.uniforms.contactOn.value = 1 - 0.75 * indoors.chores.chill; /* la luz de la heladera llega a los rincones */ if (indoors.outdoors) return indoors.only(() => finish(indoors.scene, indoors.camera, t, dt)); return finish(indoors.scene, indoors.camera, t, dt); }
     if (s.driving) { drive.update(dt, t, s.paused, reduced); return finish(drive.scene, drive.camera, t, dt); }
     const k = reduced ? 1 : 1 - Math.exp(-dt * 2.6), to = views[s.view] || views.menu;
     for (const a in cur) cur[a] += (to[a] - cur[a]) * k;
@@ -437,14 +481,7 @@ export async function createScene(canvas, reduced, onStep) {
       torch.position.copy(camera.position).add(v.set(people[s.person].side * 1.2, 0.8, 0.2)); want.set(spots[s.person][0], 1.02, spots[s.person][1]); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 7)); torch.target.position.copy(aim); torch.angle = 0.42; torch.intensity = 9; halo.position.copy(camera.position); halo.angle = 0.7; halo.intensity = 12;
     }
 
-    if (!reduced) wind.value = t;
-    const lamp = s.houseLit ? (reduced ? 1 : 0.93 + Math.sin(t * 7.3) * Math.sin(t * 2.1) * 0.07) : 0;
-    for (const m of room) m.color.copy(m.userData.base).multiplyScalar(0.95 * lamp + 0.004);
-    winGlow.material.opacity = 0.1 * lamp; winLight.intensity = 20 * lamp; doorLight.intensity = 6 * lamp;
-    house.userData.chair.rotation.x = reduced ? 0 : Math.sin(t * 1.5) * 0.09 * (0.5 + 0.5 * Math.sin(t * 0.21));
-    for (const m of smoke) { const a = reduced ? m.userData.o : (t * 0.06 + m.userData.o) % 1; m.position.set(CHIMNEY.x + a * a * 2.6, CHIMNEY.y + 0.2 + a * 4, CHIMNEY.z); m.scale.setScalar(0.7 + a * 3); m.material.opacity = Math.sin(a * Math.PI) * 0.16; }
-    if (!reduced) mist.forEach((m, i) => { m.position.x = m.userData.x + Math.sin(t * 0.05 + i * 2) * 2.4; });
-
+    breeze(t);
     disc.visible = s.walking;
     const showing = !s.walking && (s.view === 'characters' || Math.abs(cur.yaw - Math.PI) < 1.6);
     rear.intensity = showing ? 7 : 0;

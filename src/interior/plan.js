@@ -66,7 +66,7 @@ export function createPlan(b, M) {
   wall('z', H1, -4.1, 0, 0, CEIL, 'ground', hall, dining, [hole(-2.75, -0.95, { hi: 2.2 })]); wall('z', H1, Z1, -4.1, 0, CEIL, 'ground', planks, kitchen, [hole(-7.62, -6.72, { door: { id: 'cellar', side: 1, kind: 'plank', name: 'el sótano' } })]);
   wall('x', -4.1, H1, X1, 0, CEIL, 'ground', kitchen, dining, [hole(2.3, 4.5, { hi: 2.2 })]);
   // Costado de la escalera: tablas hasta el escalón, baranda arriba
-  solid(S.x0, S.z0, S.x0, Z1, 'ground'); solid(S.x0, S.z0, S.x0, S.z1, 'upper'); solid(S.x0, S.z0, S.x1, S.z0, 'upper');
+  solid(S.x0, S.z0, S.x0, Z1, 'ground'); solid(S.x0, S.z0, S.x0, S.z1, 'upper'); solid(S.x0, S.z0, S.x1, S.z0, 'upper'); for (const w of walls.slice(-3)) w.see = true; // por arriba de la baranda se ve
   wall('x', -7.72, S.x0, S.x1, 0, CEIL, 'ground', null, planks); wall('z', S.x0, Z1, S.z1, 0, CEIL, 'ground', hall, null);
   { const n = 15, dz = (S.z0 - S.z1) / n, dy = UP / n, xm = (S.x0 + S.x1) / 2, w = S.x1 - S.x0 - 0.06;
     for (let i = 0; i < n; i++) { const y = (i + 1) * dy, z = S.z0 - (i + 0.5) * dz; b.box(w + 0.05, 0.04, dz + 0.035, M.step, xm - 0.01, y - 0.02, z + 0.015, { r: 0.012 }); b.box(w, dy - 0.04, 0.02, M.wainscot, xm, y - dy / 2 - 0.02, z + dz / 2 - 0.01); b.box(0.5, 0.012, dz + 0.02, M.carpet, xm, y + 0.005, z + 0.01, { r: 0.005 }); b.box(0.5, dy, 0.012, M.carpet, xm, y - dy / 2, z + dz / 2 + 0.004, { r: 0.005 }); }
@@ -113,7 +113,6 @@ export function createPlan(b, M) {
 
 // Altura del piso. Hay varios pisos uno arriba del otro: vale el que está más cerca de donde venís pisando.
 export function groundAt(x, z, y) {
-  if (z > 0.06 && y > -1 && y < 1.5) return -0.16; // la galería está un escalón más abajo
   const S = STAIR, C = CELLAR, list = [], inStrip = x > S.x0 - 0.06 && x < S.x1 + 0.06;
   if (inStrip && z < S.z0 && z > S.z1) list.push((UP * (S.z0 - z)) / (S.z0 - S.z1)); else list.push(UP);
   if (!inStrip || z > S.z0 || (z < C.z0 && z > -7.75) || x > S.x1) list.push(0);
