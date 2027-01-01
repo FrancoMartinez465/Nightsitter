@@ -31,7 +31,7 @@ const UP = 0.285, FORE = 0.255, THIGH = 0.43, SHIN = 0.41, TILT = 0.15; // largo
 
 /* Mallas con peso por hueso */
 function bag() { return { pos: [], nor: [], uv: [], col: [], si: [], sw: [], idx: [] }; }
-const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'upL', 'foL', 'haL', 'upR', 'foR', 'haR', 'lamp', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR', 'openL', 'pinchL', 'fistR', 'openR', 'barR', 'nearR'], ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
+const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'upL', 'foL', 'haL', 'upR', 'foR', 'haR', 'lamp', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR', 'openL', 'pinchL', 'fistR', 'openR', 'barL', 'nearL'], ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 function weigh(b, w) { const e = Object.entries(w).filter((x) => x[1] > 0.001).sort((p, q) => q[1] - p[1]).slice(0, 4), s = e.reduce((a, x) => a + x[1], 0); for (let i = 0; i < 4; i++) { b.si.push(e[i] ? ID[e[i][0]] : 0); b.sw.push(e[i] ? e[i][1] / s : 0); } }
 // Superficie de nu x nv puntos: f(u, v) devuelve { p, w, c, uv }. closed une el primer y el último borde.
 function grid(b, nu, nv, f, closed) {
@@ -190,7 +190,8 @@ export function createBody(kind, { hands = true } = {}) {
   at.lamp = arm(-1, UP + FORE + 0.082).map((v, i) => v + (i ? 0 : 0.031)); parent.lamp = 'haR';
   for (const [s, k] of [['L', 1], ['R', -1]]) { at['up' + s] = arm(k, 0); at['fo' + s] = arm(k, UP); at['ha' + s] = arm(k, UP + FORE); at['sh' + s] = [k * 0.09, 0.93 - THIGH, 0]; at['ft' + s] = [k * 0.09, 0.93 - THIGH - SHIN, 0]; Object.assign(parent, { ['up' + s]: 'chest', ['fo' + s]: 'up' + s, ['ha' + s]: 'fo' + s, ['th' + s]: 'hips', ['sh' + s]: 'th' + s, ['ft' + s]: 'sh' + s }); }
   for (const n of ['openL', 'pinchL']) { at[n] = at.haL; parent[n] = 'haL'; } // la mano izquierda suelta y la que pellizca la llave: se ve una sola
-  for (const n of ['fistR', 'openR', 'barR', 'nearR']) { at[n] = at.haR; parent[n] = 'haR'; } // la derecha: el puño de la linterna o abierta, para llevar cosas
+  for (const n of ['barL', 'nearL']) { at[n] = at.haL; parent[n] = 'haL'; }
+  for (const n of ['fistR', 'openR']) { at[n] = at.haR; parent[n] = 'haR'; } // la derecha: el puño de la linterna o abierta, para llevar cosas
   const J = {}; for (const n of NAMES) { const b = (J[n] = new THREE.Bone()); b.name = n; const p = parent[n]; b.position.set(...at[n].map((v, i) => v - (p ? at[p][i] : 0))); (p ? J[p] : inner).add(b); }
   const eyes = [];
   inner.updateMatrixWorld(true); const skeleton = new THREE.Skeleton(NAMES.map((n) => J[n]));
@@ -231,7 +232,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     const cuffed = (g) => { if (girl) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < 0.006) continue; const q = 1 - 0.6 * smooth(0.006, 0.04, y); p.setXYZ(i, p.getX(i) * q, 0.006 + (y - 0.006) * 0.55, p.getZ(i) * q); } } return g; };
     if (hands) solid(skin, cuffed(handGeometry(k < 0 ? 0.92 : 0.42, k > 0 ? 1 : -1, girl ? 0.9 : 1.02, k < 0 ? 0.9 : 0.3)), hm, k > 0 ? 'openL' : 'fistR');
     if (hands && k < 0) solid(skin, cuffed(handGeometry(0.42, -1, girl ? 0.9 : 1.02, 0.3)), hm, 'openR');
-    if (hands && k < 0) { solid(skin, cuffed(barGeometry(girl ? 0.9 : 1.02)), hm, 'barR'); solid(skin, cuffed(barGeometry(girl ? 0.9 : 1.02, 0.75)), hm, 'nearR'); } // cerrada sobre una barra, y a punto de cerrarse
+    if (hands && k > 0) { solid(skin, cuffed(barGeometry(1, girl ? 0.9 : 1.02)), hm, 'barL'); solid(skin, cuffed(barGeometry(1, girl ? 0.9 : 1.02, 0.75)), hm, 'nearL'); } // cerrada sobre una barra, y a punto de cerrarse
     if (hands && k > 0) { solid(skin, cuffed(pinchGeometry(girl ? 0.9 : 1.02)), hm, 'pinchL'); held.size = girl ? 0.9 : 1.02; held.turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0))).invert(); }
     // Pierna del jean
     const leg = (y) => { const a = smooth(0.93 - THIGH + 0.06, 0.93 - THIGH - 0.06, y), b = smooth(0.15, 0.09, y), c = smooth(0.95, 0.84, y); return { hips: 1 - c, ['th' + s]: c * (1 - a), ['sh' + s]: a * (1 - b * 0.35), ['ft' + s]: a * b * 0.35 }; }, th0 = girl ? 0.92 : 1, sl = girl ? 0.86 : 1;
@@ -375,7 +376,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
   // Primera persona: la cabeza no se ve, pero sigue haciendo sombra
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); let first = false; const kept = {};
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), turnR = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0))).invert(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), rest = { L: new THREE.Vector3(...dir(1)), R: new THREE.Vector3(...dir(-1)) };
-  const RIGHT = ['fistR', 'openR', 'barR', 'nearR'], BEND = 0.5, q5 = new THREE.Quaternion(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
+  const RIGHT = ['fistR', 'openR'], BARS = ['barL', 'nearL'], BEND = 0.5, q5 = new THREE.Quaternion(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
   const now = { gait: 0, run: 0, down: 0, light: 0 };
   const api = {
     group, joints: J, meshes, scale: k0,
@@ -417,10 +418,10 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     pinch(on) { J.pinchL.scale.setScalar(on ? 1 : 1e-4); J.openL.scale.setScalar(on ? 1e-4 : 1); },
     // Las dos manos ocupadas. h: { L, R }, cada una { p: muñeca, q: hacia dónde mira la mano, k: cuánto manda }. En la derecha, x va al revés del pulgar
     hold(h) {
-      const free = 1 - Math.min(1, h.R.k * 4), show = free > 0.5 ? 'fistR' : h.R.as || 'openR'; for (const n of RIGHT) J[n].scale.setScalar(n === show ? 1 : 1e-4); J.lamp.scale.setScalar(free > 0.5 ? 1 : 1e-4);
+      const free = 1 - Math.min(1, h.R.k * 4), show = free > 0.5 ? 'fistR' : h.R.as || 'openR'; for (const n of RIGHT) J[n].scale.setScalar(n === show ? 1 : 1e-4); const bar = BARS.includes(h.L.as) && h.L.k > 0 ? h.L.as : ''; for (const n of BARS) J[n].scale.setScalar(n === bar ? 1 : 1e-4); if (bar) J.openL.scale.setScalar(1e-4); J.lamp.scale.setScalar(free > 0.5 ? 1 : 1e-4);
       for (const s of ['L', 'R']) { const { p, q, k } = h[s], up = J['up' + s], home = s === 'L' ? shoulder : shoulderR; if (k <= 0) { up.position.copy(home); continue; } const fo = J['fo' + s], a = q2.copy(up.quaternion), b = q3.copy(fo.quaternion); 
         // La muñeca dobla hasta donde dobla una de verdad: de ahí en más gira el brazo entero, sin que la mano se despegue de lo que agarra
-        const w = q5.copy(q), palm = v4.set(0, -0.088, 0.021).applyQuaternion(q).add(p), at = v5.copy(p); for (let i = 0; i < 4; i++) { api.reach(s, at, h.out ?? 0.7, 0.34); fo.updateWorldMatrix(true, false); v0.copy(rest[s]).applyQuaternion(fo.getWorldQuaternion(q0)).normalize(); v1.set(0, -1, 0).applyQuaternion(w); const bent = v1.angleTo(v0); const most = s === 'R' && /bar|near/.test(h.R.as) ? 0.95 : BEND; if (bent < most + 0.02) break; q0.setFromUnitVectors(v1, v0); w.premultiply(q1.identity().slerp(q0, 1 - most / bent)); at.set(0, 0.088, -0.021).applyQuaternion(w).add(palm); }
+        const w = q5.copy(q), palm = v4.set(0, -0.088, 0.021).applyQuaternion(q).add(p), at = v5.copy(p); for (let i = 0; i < 4; i++) { api.reach(s, at, h.out ?? 0.7, 0.34); fo.updateWorldMatrix(true, false); v0.copy(rest[s]).applyQuaternion(fo.getWorldQuaternion(q0)).normalize(); v1.set(0, -1, 0).applyQuaternion(w); const bent = v1.angleTo(v0); const most = bar && s === 'L' ? 0.95 : BEND; if (bent < most + 0.02) break; q0.setFromUnitVectors(v1, v0); w.premultiply(q1.identity().slerp(q0, 1 - most / bent)); at.set(0, 0.088, -0.021).applyQuaternion(w).add(palm); }
         up.position.lerp(home, 1 - k); up.quaternion.slerpQuaternions(a, q4.copy(up.quaternion), k); fo.quaternion.slerpQuaternions(b, q4.copy(fo.quaternion), k); fo.updateWorldMatrix(true, false); fo.getWorldQuaternion(q0).invert(); J['ha' + s].quaternion.slerp(q0.multiply(q1.copy(w).multiply(s === 'L' ? held.turn : turnR)), k); }
     },
     // La mano pivotea sobre la llave para quedar en línea con el brazo
@@ -434,7 +435,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
       const d1 = v2.copy(T).multiplyScalar(cos(a)).addScaledVector(pole, sin(a)), d2 = v3.copy(T).multiplyScalar(D).addScaledVector(d1, -UP).normalize(); up.quaternion.copy(q0.setFromUnitVectors(rest[s], d1)); fo.quaternion.setFromUnitVectors(rest[s], d2.applyQuaternion(q1.copy(q0).invert()));
     },
   };
-  shoulder.copy(J.upL.position); shoulderR.copy(J.upR.position); for (const n of RIGHT) J[n].scale.setScalar(n === 'fistR' ? 1 : 1e-4);
+  shoulder.copy(J.upL.position); shoulderR.copy(J.upR.position); for (const n of [...RIGHT, ...BARS]) J[n].scale.setScalar(n === 'fistR' ? 1 : 1e-4);
   api.pinch(false); api.pose({}); return api;
 }
 function twin(o) { const { roughness, ...p } = o, full = new THREE.MeshStandardMaterial(o), simple = new THREE.MeshLambertMaterial(p); full.userData.simple = simple; simple.userData.full = full; return full; }

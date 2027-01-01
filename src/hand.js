@@ -114,8 +114,8 @@ export function gripGeometry(T, N, A, rim, radius, size = 1, elbow = null, open 
 }
 
 /* La misma mano cerrada, sobre una barra recta (la manija de la heladera), con el origen y los ejes de handGeometry: muñeca en el
-   origen, dedos a -y, palma a +z. BAR pasa de los ejes de la barra (hacia el índice, hacia la palma, hacia el codo) a los de la mano. */
+   origen, dedos a -y, palma a +z. side 1 es la izquierda. barFrame pasa de los ejes de la barra (hacia el índice, hacia la palma, hacia el codo) a los de la mano. */
 const RIM = 0.0125, X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), basis = (a, b, c) => new THREE.Matrix4().makeBasis(a, b, c);
-const toHand = (size, open) => { const { geometry, at } = gripGeometry(X, Y, Z, RIM, 1e4, size, null, open), [across, arm, back] = geometry.userData.frame; return [basis(X.clone().negate(), Y, Z.clone().negate()).multiply(basis(across, arm, back).transpose()), at, geometry]; };
-export const barGeometry = (size, open = 0) => { const [m, , g] = toHand(size, open); return placed(g, m); };
-export const barFrame = (size) => { const [m, at] = toHand(size, 0); return { turn: m.transpose(), at }; }; // turn: de los ejes de la mano a los de la barra; at: la muñeca vista desde la barra
+const toHand = (side, size, open) => { const { geometry, at } = gripGeometry(X, Y, Z, RIM, 1e4, size, null, open), [across, arm, back] = geometry.userData.frame; return [basis(X.clone().multiplyScalar(side), Y, Z.clone().negate()).multiply(basis(across, arm, back).transpose()), at, geometry]; };
+export const barGeometry = (side, size, open = 0) => { const [m, , g] = toHand(side, size, open); return placed(g, m); };
+export const barFrame = (side, size) => { const [m, at] = toHand(side, size, 0); return { turn: m.transpose(), at }; }; // turn: de los ejes de la mano a los de la barra; at: la muñeca vista desde la barra
