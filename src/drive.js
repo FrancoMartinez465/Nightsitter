@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import * as T from './textures.js';
 import { createSky } from './sky.js';
 import { pbr, patch, upright, leafy, pick, uvs } from './pbr.js';
-import { gripGeometry } from './hand.js';
+import { onRod } from './arms.js';
 import { createMirrors } from './mirror.js';
 import { createBody, tube, sheet, noise, mix } from './body.js';
 import { fallenTree, limb, join } from './props.js';
@@ -241,12 +241,13 @@ export function createDrive({ renderer, cross, glow }) {
   put(tube([[-0.2, 0.05], [-0.1, 0.048], [-0.04, 0.042], [-0.03, 0.03]].map(([z, r]) => ({ p: [0, -0.01, z], d: [0, 0, 1], r: [r, r] })), { n: 12, seg: 26, uv: [2, 6] }), plastic, 0, 0, 0, column); for (const k of [-1, 1]) cord([[k * 0.04, 0, -0.07], [k * 0.12, 0.012, -0.066], [k * 0.165, 0.02, -0.06]], 0.0065, trim, 12, 8, column); // guiño y limpiaparabrisas
   // El cuerpo de quien maneja: sentado, con las manos en el volante a las diez y diez
   const drivers = ['mina', 'pibe'].map((kind) => {
-    const b = createBody(kind, { hands: false }); b.firstPerson(true); b.open(); b.sit(); b.group.position.set(-0.38, kind === 'mina' ? 0.43 : 0.4, -0.08); b.group.rotation.y = Math.PI; scene.add(b.group); b.group.visible = false; b.meshes.metal.visible = false;
-    const grips = [-1, 1].map((k) => { // k: -1 izquierda, 1 derecha
-      const a = k > 0 ? 0.42 : Math.PI - 0.42, N = new THREE.Vector3(Math.cos(a), Math.sin(a), 0), T = new THREE.Vector3(-Math.sin(a) * k, Math.cos(a) * k, 0), { geometry, at } = gripGeometry(T, N, new THREE.Vector3(0, 0, 1), 0.0152, R, kind === 'mina' ? 0.9 : 1, kind === 'mina' ? [-0.138, -0.046, 0.187] : [-0.186, -0.024, 0.173]);
-      const h = put(geometry, b.meshes.skin.material, 0, 0, 0, wheel); h.position.copy(N).multiplyScalar(R).add(at); h.visible = false; return h;
-    }); return { b, grips };
-  }); let who = drivers[0]; const wrist = new THREE.Vector3();
+    const b = createBody(kind); b.firstPerson(true); b.open(); b.sit(); b.group.position.set(-0.38, kind === 'mina' ? 0.43 : 0.4, -0.08); b.group.rotation.y = Math.PI; scene.add(b.group); b.group.visible = false; b.meshes.metal.visible = false;
+    // Dónde va cada muñeca, colgada del volante: el aro cruza la palma y los dedos lo rodean por adelante
+    const rim = onRod(0.0152), size = b.handSize, grips = [-1, 1].map((k) => { // k: -1 izquierda, 1 derecha
+      const a = k > 0 ? 0.42 : Math.PI - 0.42, N = new THREE.Vector3(Math.cos(a), Math.sin(a), 0), T = new THREE.Vector3(-Math.sin(a) * k, Math.cos(a) * k, 0), f = N.clone().multiplyScalar(-0.5).add(new THREE.Vector3(0, 0, -0.86)).normalize(), palm = T.clone().cross(f).multiplyScalar(k), up = f.clone().negate(), h = new THREE.Object3D();
+      h.position.copy(N).multiplyScalar(R).addScaledVector(T, -rim.at.x * size).addScaledVector(f, rim.at.y * size).addScaledVector(palm, -rim.at.z * size); h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up.clone().cross(palm), up, palm)); wheel.add(h); return h;
+    }); const hold = grips.map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), k: 1, pose: rim.pose, bend: 0.8 })); b.hold({ L: hold[0], R: hold[1], out: 0.75 }); b.settle(); return { b, grips, hold };
+  }); let who = drivers[0];
 
   /* Luces */
   const hemi = new THREE.HemisphereLight(0xb9a7a8, 0x3a2f26, 1), sunLight = new THREE.DirectionalLight(0xff9a55, 1); scene.add(hemi, sunLight);
@@ -271,7 +272,7 @@ export function createDrive({ renderer, cross, glow }) {
       sign(atTime(ev.sign - 1, 70), [['ENTERING', 44], ['NATIONAL RADIO', 60], ['QUIET ZONE', 60]], 2.9, 1.5, '#1d4a33', '#e9e6d8'); sign(atTime(ev.gravel - 16, 70), [['HOLLOW CREEK', 68], ['4 MI', 60]], 2.4, 1, '#4a2f1c', '#e9e2c8'); sign(atTime(ev.gravel, 45), [['PAVEMENT', 62], ['ENDS', 74]], 1.4, 1.1, '#d9a21b', '#17130c');
       figure = thing(atTime(ev.figure + 4, 11)); figure.add(other.group); other.group.position.set(5.3, height(5.3) - 0.05, 0);
       log = thing(distAt(total) + 8.5); for (const k in tree2) mesh(tree2[k], treeM[k], -0.2, 0.42, 0, log).rotation.y = 0.12;
-      who = drivers[girl ? 0 : 1]; for (const d of drivers) { const on = d === who; d.b.group.visible = on; d.grips.forEach((h) => { h.visible = on; }); }
+      who = drivers[girl ? 0 : 1]; for (const d of drivers) { const on = d === who; d.b.group.visible = on; }
     },
     quality(o) { for (const im of plantings) im.count = Math.ceil(im.userData.n * o.trees); camera.far = 420; },
     resize(aspect) { camera.aspect = aspect; camera.updateProjectionMatrix(); },
@@ -289,7 +290,7 @@ export function createDrive({ renderer, cross, glow }) {
       // Curvas: el horizonte gira, el volante acompaña
       const head = Math.atan(der(WAVES.x, D, 1)), curve = der(WAVES.x, D, 2); sky.rotation.y = head; ridges.forEach((r) => { r.rotation.y = head; });
       wheel.rotation.z = -curve * 62 * smooth(0, 6, speed) + Math.sin(t * 1.3) * 0.012 * on + Math.sin(t * 9) * 0.02 * rough * smooth(0, 6, speed) * on;
-      car.updateMatrixWorld(true); who.grips.forEach((h, i) => { h.getWorldPosition(wrist); who.b.reach(i ? 'R' : 'L', wrist, 0.75); });
+      car.updateMatrixWorld(true); who.grips.forEach((h, i) => { h.getWorldPosition(who.hold[i].p); h.getWorldQuaternion(who.hold[i].q); }); who.b.hold({ L: who.hold[0], R: who.hold[1], out: 0.75 });
       const shake = (0.0012 + rough * 0.0055) * smooth(0, 9, speed) * on, brake = smooth(ev.brake, ev.brake + 1.6, time) * (1 - smooth(ev.brake + 2.8, ev.brake + 3.8, time)) * on;
       camera.position.set(-0.38 + curve * 3 * on, 1.2 + Math.sin(t * 13) * shake + Math.sin(t * 21.7) * shake * 0.6, 0.02 - brake * 0.05);
       camera.rotation.set(pitch - 0.045 - brake * 0.05 + Math.sin(t * 17) * shake * 0.7, yaw, -curve * 6 * on + Math.sin(t * 11) * shake * 0.8, 'YXZ');

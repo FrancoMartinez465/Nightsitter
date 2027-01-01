@@ -4,7 +4,7 @@ const KEYS = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'w', ArrowLe
 
 // world: { ground(x, z), walls: [[x1, z1, x2, z2, grosor]], inside(p) }
 export function createWalker(world, onStep) {
-  const p = { x: 0.5, y: 0, z: 5.5, yaw: 0, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, running: false, moving: false, bob: 0, phase: 0, energy: 1, tired: 0, spent: false, pace: 0, side: 0 };
+  const p = { x: 0.5, y: 0, z: 5.5, yaw: 0, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, running: false, moving: false, bob: 0, phase: 0, energy: 1, tired: 0, spent: false, pace: 0, side: 0, lean: 0 }; // lean: cuánto se inclina hacia adelante para llegar con las manos
   const held = new Set();
 
   function push() { // saca al jugador de adentro de las paredes
@@ -17,8 +17,10 @@ export function createWalker(world, onStep) {
   }
 
   return {
+    // Unos pasos solo, para acercarse a algo. Devuelve si llegó
+    glide(dt, x, z, v = 1.5) { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), q = Math.min(d, v * dt * Math.min(1, 0.25 + d * 3)); if (d > 0.01) { p.x += (dx / d) * q; p.z += (dz / d) * q; const a = p.x, b = p.z; push(); if (Math.hypot(p.x - a, p.z - b) > q * 0.9) return true; } p.phase += (q / STEP.walk) * Math.PI; p.bob += ((d > 0.08 ? 0.8 : 0) - p.bob) * (1 - Math.exp(-dt * 7)); p.moving = false; p.vx = p.vz = 0; p.y += (world.ground(p.x, p.z) - p.y) * (1 - Math.exp(-dt * 12)); return d < 0.03; },
     p, ground: world.ground,
-    reset(x, z, yaw = 0) { Object.assign(p, { x, z, yaw, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, bob: 0, phase: 0, energy: 1, tired: 0, spent: false, pace: 0, side: 0 }); p.y = world.ground(x, z); held.clear(); },
+    reset(x, z, yaw = 0) { Object.assign(p, { x, z, yaw, pitch: 0, vx: 0, vz: 0, eye: EYES.up, crouched: false, bob: 0, phase: 0, energy: 1, tired: 0, spent: false, pace: 0, side: 0, lean: 0 }); p.y = world.ground(x, z); held.clear(); },
     release() { held.clear(); },
     key(e, isDown) {
       if (e.code === 'KeyC') { if (isDown && !e.repeat) p.crouched = !p.crouched; return true; }

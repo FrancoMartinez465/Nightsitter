@@ -72,16 +72,6 @@ export function surface({ field, rough = field, paint, lo, hi, step, B = 5 }) {
 }
 
 const cache = {}, once = (key, f) => (cache[key] ??= f());
-// Pellizco para la llave: puño a medio cerrar y el pulgar estirado contra el costado del índice. PINCH es dónde queda la cabeza de la llave
-export const PINCH = V(0.0385, -0.098, 0.021);
-export function pinchGeometry(size = 1) {
-  return once('pinch', () => {
-    const q = new THREE.Quaternion(), fingers = [], backs = [], axis = V(-1, 0, 0); [[0.0275, 0.04, 0.78], [0.0098, 0.044, 0.86], [-0.0092, 0.041, 0.92], [-0.0268, 0.032, 0.96]].forEach(([x, l, c], i) => { const p = V(x, -0.088 + [0.001, -0.002, 0.001, 0.007][i], 0), d = V(x * 0.5, -1, 0).normalize(), out = [p.clone()], b = [d.clone().cross(axis).multiplyScalar(-1).normalize()]; [l, l * 0.62, l * 0.46].forEach((s, j) => { d.applyQuaternion(q.setFromAxisAngle(axis, c * [1.35, 1.55, 0.9][j])); out.push(p.addScaledVector(d, s).clone()); b.push(d.clone().cross(axis).multiplyScalar(-1).normalize()); }); fingers.push(out); backs.push(b); });
-    fingers.push([V(0.019, -0.022, 0.006), V(0.0385, -0.05, 0.017), V(0.0475, -0.077, 0.022), V(0.0485, -0.1, 0.0215)]); backs.push([0, 1, 2, 3].map(() => V(1, 0.1, 0.1).normalize()));
-    return sculpt({ fingers, backs, wrist: V(0, 0, 0), across: V(1, 0, 0), back: V(0, 0, -1), arm: V(0, 1, 0), step: 0.0023 });
-  }).clone().scale(size, size, size);
-}
-
 // Copia movida; si la matriz refleja, da vuelta los triángulos
 function placed(g, m) { const o = g.clone().applyMatrix4(m); if (m.determinant() < 0) { const a = o.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } } return o; }
 
@@ -97,18 +87,4 @@ export function handGeometry(curl, side = 1, size = 1, thumb = curl, long = 1) {
     const made = sculpt({ fingers, backs, wrist: V(0, 0, 0), across: V(1, 0, 0), back: V(0, 0, -1), arm: V(0, 1, 0), step: 0.0023 }); made.userData.tips = fingers.map((f, i) => [f.at(-1).clone(), f.at(-1).clone().sub(f.at(-2)).normalize(), backs[i].at(-1).clone()]); return made;
   });
   return placed(g, new THREE.Matrix4().makeScale(side * size, size, size));
-}
-
-/* Mano cerrada sobre el aro de un volante. T sigue el aro hacia arriba, N sale del centro y A mira al conductor.
-   elbow es hacia dónde sale el antebrazo, en esos mismos ejes. Devuelve la malla con la muñeca en el origen y dónde va esa muñeca respecto del aro. */
-export function gripGeometry(T, N, A, rim, radius, size = 1, elbow = null) {
-  const r = rim / size, big = radius / size, sag = (t) => (-t * t) / (2 * big), wrist = V(-0.038, 0.049, 0.079);
-  const g = once(`aro ${r.toFixed(4)} ${elbow}`, () => {
-    const o = r - 0.0155, fingers = [], backs = [], ring = (t, n, a) => { const l = Math.hypot(n, a); return V(t, (n * (l + o)) / l + sag(t), (a * (l + o)) / l); };
-    [[0.0315, 1], [0.0108, 1.03], [-0.0098, 1], [-0.0285, 0.9]].forEach(([t, s], i) => { const c = [ring(t, 0.0345, 0.013), ring(t - 0.001, 0.0142 * s, -0.0262 * s), ring(t - 0.003, -0.0115 * s, -0.0232), ring(t - 0.005, mix(-0.0195, -0.0238, (s - 0.9) * 10), -0.0088)]; if (i === 3) c[1].z += 0.001; fingers.push(c); backs.push(c.map((p) => V(0, p.y - sag(t), p.z).normalize())); });
-    const th = [V(-0.02, 0.036, 0.062), ring(0.017, 0.007, 0.0335), ring(0.043, -0.0075, 0.0258), ring(0.0625, -0.0135, 0.0215)]; fingers.push(th); backs.push(th.map((p) => V(0, p.y * 0.4, p.z).normalize()));
-    const mid = fingers[1][0].clone().lerp(fingers[2][0], 0.5), arm = wrist.clone().sub(mid).normalize(), across = V(1, 0, 0).addScaledVector(arm, -arm.x).normalize(), back = across.clone().cross(arm).normalize(); if (back.y < 0) back.negate();
-    return sculpt({ fingers, backs, wrist, across, back, arm: arm.clone(), sleeve: elbow ? V(...elbow).normalize() : arm, step: 0.0017 }).translate(-wrist.x, -wrist.y, -wrist.z);
-  });
-  const m = new THREE.Matrix4().makeBasis(T, N, A), at = wrist.clone().multiplyScalar(size); return { geometry: placed(g, m.clone().scale(V(size, size, size))), at: at.applyMatrix4(m) };
 }

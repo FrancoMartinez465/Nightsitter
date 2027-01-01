@@ -107,7 +107,7 @@ function lock() {
 }
 function pause() { if (view !== 'play' && view !== 'drive') return; stage.walker.release(); if (driving) { audio.hushVoice(); audio.carSpeed(0, false, true); talk(null); said = -2; } audio.effort(0); $('#prompt').textContent = hint = ''; $('#keys').classList.remove('on'); audio.simmer('boil', 0); audio.simmer('fry', 0); go('pause'); if (document.pointerLockElement) document.exitPointerLock(); }
 function resume() { audio.click(); go(mode()); lock(); if (walking) showKeys(4000); }
-function leaveWalk() { body.removeAttribute('data-inside'); audio.indoors(false); audio.simmer('boil', 0); audio.simmer('fry', 0); hideTasks(true); hint = ''; walking = driving = false; doorAt = -1; body.removeAttribute('data-note'); clearTimeout(timer); talk(null); audio.hushVoice(); audio.car(false); audio.hush(false); audio.effort(0); blocked = false; stage.stopWalk(); $('#prompt').textContent = ''; $('#keys').classList.remove('on'); if (document.pointerLockElement) document.exitPointerLock(); }
+function leaveWalk() { audio.chase(null); body.removeAttribute('data-inside'); audio.indoors(false); audio.simmer('boil', 0); audio.simmer('fry', 0); hideTasks(true); hint = ''; walking = driving = false; doorAt = -1; body.removeAttribute('data-note'); clearTimeout(timer); talk(null); audio.hushVoice(); audio.car(false); audio.hush(false); audio.effort(0); blocked = false; stage.stopWalk(); $('#prompt').textContent = ''; $('#keys').classList.remove('on'); if (document.pointerLockElement) document.exitPointerLock(); }
 // Las notas del árbol y de la puerta. Cada paso es una E: agarrar, leer, guardar o dar vuelta, y usar lo que había.
 const STEPS = { tree: ['E para agarrar la nota', 'E para guardar la nota', 'E para agarrar la linterna'], door: ['E para agarrar la nota', 'E para dar vuelta la hoja', 'E para agarrar la llave', 'E para abrir con la llave'] };
 const stepText = (n) => STEPS[n === stage.first ? 'tree' : 'door'][n.st.step], F_HINT = 'F para prender la linterna';
@@ -126,7 +126,7 @@ function doorTick(dt) {
   if (text) p.textContent = text; else if (Object.values(STEPS).flat().includes(p.textContent)) p.textContent = '';
   if (!stage.armed && stage.walker.p.z < stage.gate + 0.6 && performance.now() - warned > 9000) { warned = performance.now(); say('Se está haciendo de noche. En el tronco hay algo pegado, mejor me fijo.', 4600); }
   if (doorAt < 0) return; const was = doorAt, at = (s) => was < s && doorAt >= s; doorAt += dt; // va con el tiempo del juego, para que la pausa lo frene
-  if (at(1.15)) audio.bolt(); if (at(1.8)) audio.bolt(); if (at(2.6)) { audio.hinge(); caption('[la puerta se abre]', 3000); } if (at(3.4)) { stage.state.houseLit = false; audio.click(); }
+  if (at(1.15)) audio.bolt(); if (at(1.8)) audio.bolt(); if (at(2.75)) audio.click(); if (at(3)) { audio.hinge(); caption('[la puerta se abre]', 3000); }
   if (at(6.4)) { doorAt = -1; go('cut'); timer = setTimeout(() => { audio.carDoor(); audio.bolt(0.8); timer = setTimeout(enterHouse, 1500); }, 900); }
 }
 
@@ -271,8 +271,6 @@ function haunt(now) {
   if (haunted || view !== 'menu' || now - lastInput < IDLE * 1000) return;
   haunted = true; audio.hush(true); stage.stranger(true); caption('[los grillos se callan]', 4000);
 }
-setInterval(() => { if ((view === 'menu' || view === 'play') && !haunted && !document.hidden && (view === 'menu' || (beats.calm && !stage.indoors)) && Math.random() < 0.3) { audio.chains(); caption('[cadenas, a lo lejos]'); } }, 17000);
-
 // Aullidos lejanos, cada tanto. Cuando los grillos se callan, los lobos también.
 (function wolves(wait) {
   setTimeout(() => { if ((view === 'menu' || view === 'play') && !haunted && !document.hidden && (view === 'menu' || (beats.calm && !stage.indoors))) { audio.howl(); caption('[aullido, lejos]', 4000); } wolves(35000 + Math.random() * 40000); }, wait);

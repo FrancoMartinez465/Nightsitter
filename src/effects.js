@@ -60,11 +60,13 @@ export const createGrade = () => new THREE.ShaderMaterial({
     float far(vec2 p){return 1./(1.0008-texture2D(depth,p).r);}
     // La niebla se calcula en chico: al agrandarla se respetan los bordes de las cosas
     vec4 haze(){float z=far(u),w=0.;vec4 s=vec4(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){vec2 p=u+vec2(x,y)*fogPx;float k=(x==0?2.:1.)*(y==0?2.:1.)/(1.+8.*abs(far(p)-z)/z)+1e-3;s+=texture2D(fog,p)*k;w+=k;}return s/w;}
+    // La sombra de contacto también va en chico: se promedia solo con vecinos que estén a la misma distancia, así el borde de un estante no sale dentado
+    float nook(){vec2 s=vec2(textureSize(contact,0)),q=u*s-.5,b=floor(q),f=q-b;float z=far(u),w=0.,o=0.;for(int x=0;x<2;x++)for(int y=0;y<2;y++){vec2 i=vec2(x,y),p=(b+i+.5)/s;float k=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)+.02;k/=1e-3+pow(abs(far(p)-z)/z,2.)*40.;o+=texture2D(contact,p).r*k;w+=k;}return o/w;}
     void main(){vec2 d=u-.5;float r=dot(d,d);
     vec3 c=texture2D(t,u).rgb;vec2 px=1./size;
     // Enfoque: realza los bordes finos sin tocar los brillos fuertes
     vec3 soft=(texture2D(t,u+vec2(px.x,0.)).rgb+texture2D(t,u-vec2(px.x,0.)).rgb+texture2D(t,u+vec2(0.,px.y)).rgb+texture2D(t,u-vec2(0.,px.y)).rgb)*.25;c=max(c+clamp((c-soft)*sharp/(1.+max(dot(c,vec3(.33)),dot(soft,vec3(.33)))*6.),-c*.35,c*.35+.004),0.);
-    if(contactOn>.5){float o=texture2D(contact,u).r;c*=mix(vec3(1.),mix(vec3(.05,.06,.08),vec3(1.),o),.85*(1.-smoothstep(.8,2.5,dot(c,vec3(.33)))));}
+    if(contactOn>.05){float o=nook();c*=mix(vec3(1.),mix(vec3(.05,.06,.08),vec3(1.),o),.85*contactOn*(1.-smoothstep(.8,2.5,dot(c,vec3(.33)))));}
     if(fogOn>.5){vec4 f=haze();c=c*f.a+f.rgb;}
     if(glowOn>.5)c+=texture2D(glow,u).rgb*.22;
     c*=bright*(1.-dark);c*=1.-r*(.95+tired*1.5);
