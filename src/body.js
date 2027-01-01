@@ -29,9 +29,11 @@ const LOOK = {
 const nenaTop = { nena: 1.842, nene: 1.857 }; // altura del modelo con esa cabeza
 const UP = 0.285, FORE = 0.255, THIGH = 0.43, SHIN = 0.41, TILT = 0.15; // largos de los huesos y apertura de los brazos
 
+const wristy = (y) => smooth(0.042, -0.014, y); // cuánto manda la mano a esa altura de la muñeca; y crece hacia el codo
+
 /* Mallas con peso por hueso */
 function bag() { return { pos: [], nor: [], uv: [], col: [], si: [], sw: [], idx: [] }; }
-const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'upL', 'foL', 'haL', 'upR', 'foR', 'haR', 'lamp', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR', 'openL', 'pinchL', 'fistR', 'openR', 'barL', 'nearL'], ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
+const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'upL', 'foL', 'haL', 'upR', 'foR', 'haR', 'lamp', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR', 'openL', 'pinchL', 'fistR', 'openR', 'barL', 'nearL', 'tuL', 'twL', 'tuR', 'twR', 'openLf', 'pinchLf', 'barLf', 'nearLf', 'fistRf', 'openRf', 'pinchR', 'pinchRf'], ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 function weigh(b, w) { const e = Object.entries(w).filter((x) => x[1] > 0.001).sort((p, q) => q[1] - p[1]).slice(0, 4), s = e.reduce((a, x) => a + x[1], 0); for (let i = 0; i < 4; i++) { b.si.push(e[i] ? ID[e[i][0]] : 0); b.sw.push(e[i] ? e[i][1] / s : 0); } }
 // Superficie de nu x nv puntos: f(u, v) devuelve { p, w, c, uv }. closed une el primer y el último borde.
 function grid(b, nu, nv, f, closed) {
@@ -71,7 +73,7 @@ function append(b, g, weights) {
 // Suma una pieza rígida (cápsulas, cajas) a un hueso
 function solid(b, geo, m, bone, c = 1) {
   const g = geo.index ? geo : geo, at = b.pos.length / 3, v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
-  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); b.pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); b.nor.push(v.x, v.y, v.z); b.uv.push(U.getX(i) * 0.4, U.getY(i) * 0.4); const K = g.attributes.color; K ? b.col.push(K.getX(i) * c, K.getY(i) * c, K.getZ(i) * c) : Array.isArray(c) ? b.col.push(...c) : b.col.push(c, c, c); weigh(b, { [bone]: 1 }); }
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); b.pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); b.nor.push(v.x, v.y, v.z); b.uv.push(U.getX(i) * 0.4, U.getY(i) * 0.4); const K = g.attributes.color; K ? b.col.push(K.getX(i) * c, K.getY(i) * c, K.getZ(i) * c) : Array.isArray(c) ? b.col.push(...c) : b.col.push(c, c, c); weigh(b, typeof bone === 'function' ? bone(P.getX(i), P.getY(i), P.getZ(i)) : { [bone]: 1 }); }
   const n = g.index ? g.index.count : P.count; for (let i = 0; i < n; i++) b.idx.push(at + (g.index ? g.index.getX(i) : i));
 }
 function build(b) { const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); f('position', b.pos, 3); f('normal', b.nor, 3); f('uv', b.uv, 2); f('color', b.col, 3); f('skinWeight', b.sw, 4); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(b.si, 4)); g.setIndex(b.idx); return g; }
@@ -189,9 +191,11 @@ export function createBody(kind, { hands = true } = {}) {
   const at = { hips: [0, 0.93, 0], spine: [0, 1.06, 0], chest: [0, 1.24, 0], neck: [0, 1.49, -0.01], head: [0, 1.575, 0], thL: [0.09, 0.93, 0], thR: [-0.09, 0.93, 0] }, parent = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' };
   at.lamp = arm(-1, UP + FORE + 0.082).map((v, i) => v + (i ? 0 : 0.031)); parent.lamp = 'haR';
   for (const [s, k] of [['L', 1], ['R', -1]]) { at['up' + s] = arm(k, 0); at['fo' + s] = arm(k, UP); at['ha' + s] = arm(k, UP + FORE); at['sh' + s] = [k * 0.09, 0.93 - THIGH, 0]; at['ft' + s] = [k * 0.09, 0.93 - THIGH - SHIN, 0]; Object.assign(parent, { ['up' + s]: 'chest', ['fo' + s]: 'up' + s, ['ha' + s]: 'fo' + s, ['th' + s]: 'hips', ['sh' + s]: 'th' + s, ['ft' + s]: 'sh' + s }); }
+  // tu y tw: el antebrazo gira con la mano, la mitad al medio y todo en la muñeca. Cada postura de la mano tiene además su muñón (f), que va con el antebrazo
+  for (const s of ['L', 'R']) for (const n of ['tu', 'tw']) { at[n + s] = at['ha' + s]; parent[n + s] = 'fo' + s; } for (const n of ['openL', 'pinchL', 'barL', 'nearL', 'fistR', 'openR', 'pinchR']) { at[n + 'f'] = at['ha' + n.at(-1)]; parent[n + 'f'] = 'tw' + n.at(-1); }
   for (const n of ['openL', 'pinchL']) { at[n] = at.haL; parent[n] = 'haL'; } // la mano izquierda suelta y la que pellizca la llave: se ve una sola
   for (const n of ['barL', 'nearL']) { at[n] = at.haL; parent[n] = 'haL'; }
-  for (const n of ['fistR', 'openR']) { at[n] = at.haR; parent[n] = 'haR'; } // la derecha: el puño de la linterna o abierta, para llevar cosas
+  for (const n of ['fistR', 'openR', 'pinchR']) { at[n] = at.haR; parent[n] = 'haR'; } // la derecha: el puño de la linterna o abierta, para llevar cosas
   const J = {}; for (const n of NAMES) { const b = (J[n] = new THREE.Bone()); b.name = n; const p = parent[n]; b.position.set(...at[n].map((v, i) => v - (p ? at[p][i] : 0))); (p ? J[p] : inner).add(b); }
   const eyes = [];
   inner.updateMatrixWorld(true); const skeleton = new THREE.Skeleton(NAMES.map((n) => J[n]));
@@ -214,26 +218,26 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
   else for (const [y, r, s] of [[1.505, 0.069, 1], [1.525, 0.0655, 0.9]]) loft(top, [0, 1, 2, 3].map((i) => ({ p: [0, y + [-0.014, 0, 0.012, 0.008][i], -0.008], r: [r + [0, 0.004, 0, -0.006][i], r - 0.004 + [0, 0.004, 0, -0.006][i]], w: { chest: 0.7, neck: 0.3 }, s: s * [0.7, 1, 1, 0.5][i] })), { n: 8, seg: 40, warp: (th) => 0.0009 * sin(th * 46), uv: [6, 6] });
   loft(skin, [{ y: 1.45, r: 0.06 }, { y: 1.5, r: 0.0555 }, { y: 1.545, r: 0.052 }, { y: 1.59, r: 0.054 }, { y: 1.64, r: 0.05 }].map(({ y, r }, i) => ({ p: [0, y, -0.012 + i * 0.0015], r: [r * (girl ? 0.84 : 0.98), r * (girl ? 0.88 : 1.02)], w: { chest: i < 1 ? 1 : 0, neck: i && i < 3 ? 1 : 0, head: i > 2 ? 1 : 0 }, s: [0.8, 0.85, 0.62, 0.45, 0.4][i] })), { n: 14, seg: 32, warp: (th, l) => 0.0022 * bump(abs(sin(th)) - 0.42, 0.16) * max(0, cos(th)) + (girl ? 0 : 0.0045 * bump(th > PI ? th - TAU : th, 0.2) * bump(l - 0.085, 0.014)) });
   for (const [s, k] of [['L', 1], ['R', -1]]) {
-    const d = dir(k), limb = (q) => { const a = smooth(UP - 0.045, UP + 0.045, q), b = smooth(UP + FORE - 0.02, UP + FORE + 0.02, q), c = smooth(-0.05, 0.055, q); return { chest: 1 - c, ['up' + s]: c * (1 - a), ['fo' + s]: a * (1 - b), ['ha' + s]: b }; };
+    const d = dir(k), limb = (q) => { const a = smooth(UP - 0.045, UP + 0.045, q), b = hands ? wristy(UP + FORE - q) : smooth(UP + FORE - 0.02, UP + FORE + 0.02, q), c = smooth(-0.05, 0.055, q), f = a * (1 - b), t = min(1, max(0, (q - UP - 0.02) / (FORE - 0.06))); return { chest: 1 - c, ['up' + s]: c * (1 - a), ['fo' + s]: f * max(0, 1 - 2 * t), ['tu' + s]: f * (1 - abs(1 - 2 * t)), ['tw' + s]: f * max(0, 2 * t - 1), ['ha' + s]: b }; };
     const A = (q, rx, rz, z = 0, sh = 1, e = 2) => ({ p: arm(k, q, z), r: [rx, rz], d, w: limb(q), s: sh, e }), g = L.arm, start = [{ p: [k * (S - 0.1), 1.398, -0.008], r: [0.048 * G, 0.07 * G], d: [k, -0.25, 0], w: { chest: 1 } }, { p: [k * (S - 0.036), 1.393, -0.007], r: [0.0515 * G, 0.07 * G], d: [k * 0.9, -0.62, 0], w: { chest: 0.85, ['up' + s]: 0.15 } }];
     const wr = (th, l) => 0.0038 * around(th, 1.4, l * 17, 5 + k) + 0.0036 * sin(l * 95 + 2.2 * sin(th + k)) * bump(l - 0.41, 0.075) + 0.003 * sin(l * 120 + 3 * cos(th)) * bump(l - 0.6, 0.05);
     if (girl) { // manga larga de lana, con puño
-      loft(top, [...start, A(0.05, 0.047, 0.06), A(0.12, 0.048, 0.057), A(0.22, 0.0475, 0.053), A(UP, 0.0455, 0.049, -0.002), A(0.36, 0.045, 0.048), A(0.46, 0.04, 0.043), A(0.5, 0.0395, 0.0415), A(0.507, 0.033, 0.034), A(0.548, 0.0315, 0.0315), A(0.552, 0.027, 0.026, 0, 0.5), A(0.53, 0.024, 0.023, 0, 0.2)], { n: 60, seg: 34, puff: 0.2, warp: (th, l) => wr(th, l) + (l > 0.605 ? 0.0009 * sin(th * 30) : 0), uv: [2, 6], tint: (th, l, p, c) => c * (1 - 0.12 * bump(l - 0.14, 0.09) * max(0, -sin(th) * k)) });
-      loft(skin, [A(0.5, 0.024, 0.021), A(0.56, 0.0225, 0.0175)], { n: 4, seg: 18 });
+      loft(top, [...start, A(0.05, 0.047, 0.06), A(0.12, 0.048, 0.057), A(0.22, 0.0475, 0.053), A(UP, 0.0455, 0.049, -0.002), A(0.36, 0.045, 0.048), A(0.46, 0.04, 0.043), A(0.5, 0.0395, 0.0415), A(0.507, 0.0315, 0.0365), A(0.548, 0.0298, 0.0362), A(0.5515, 0.0268, 0.0332, 0, 0.6), A(0.53, 0.02, 0.0265, 0, 0.2)], { n: 60, seg: 34, puff: 0.2, warp: (th, l) => wr(th, l) + (l > 0.605 ? 0.0009 * sin(th * 30) : 0), uv: [2, 6], tint: (th, l, p, c) => c * (1 - 0.12 * bump(l - 0.14, 0.09) * max(0, -sin(th) * k)) });
+      if (!hands) loft(skin, [A(0.5, 0.024, 0.021), A(0.56, 0.0225, 0.0175)], { n: 4, seg: 18 });
     } else {
       loft(top, [...start, A(0.05, 0.0525, 0.067), A(0.1, 0.0565, 0.0665), A(0.18, 0.0615, 0.067), A(0.215, 0.0625, 0.068), A(0.219, 0.059, 0.064, 0, 0.5), A(0.19, 0.05, 0.054, 0, 0.2)], { n: 34, seg: 34, puff: 0.2, warp: (th, l) => 0.0045 * around(th, 1.5, l * 14, 5 + k) + 0.002 * sin(l * 70 + 2 * sin(th)), uv: [3, 6], tint: (th, l, p, c) => c * (1 - 0.12 * bump(l - 0.14, 0.09) * max(0, -sin(th) * k)) });
-      loft(skin, [A(0.12, 0.048 * g, 0.052 * g, 0, 0.35), A(0.2, 0.0445 * g, 0.05 * g, 0, 0.6), A(0.25, 0.0405, 0.044, 0, 0.95), A(UP, 0.0395, 0.0405, -0.003), A(0.34, 0.0415, 0.0425, 0.001), A(0.42, 0.0355, 0.0355), ...(hands ? [A(0.5, 0.0275, 0.0245), A(0.545, 0.0262, 0.0208)] : [A(0.5, 0.0272, 0.0242), A(0.527, 0.0255, 0.0212), A(0.545, 0.022, 0.0165), A(0.56, 0.0165, 0.0115), A(0.572, 0.009, 0.006)])], { n: 34, seg: 26, warp: (th, l) => 0.0018 * around(th, 1, l * 12, 9) });
+      loft(skin, [A(0.12, 0.048 * g, 0.052 * g, 0, 0.35), A(0.2, 0.0445 * g, 0.05 * g, 0, 0.6), A(0.25, 0.0405, 0.044, 0, 0.95), A(UP, 0.0395, 0.0405, -0.003), A(0.34, 0.0415, 0.0425, 0.001), A(0.42, 0.0345, 0.0365), ...(hands ? [A(0.47, 0.0265, 0.0325), A(0.5, 0.0222, 0.0302), A(0.521, 0.0192, 0.0278), A(0.545, 0.013, 0.021)] : [A(0.5, 0.0272, 0.0242), A(0.527, 0.0255, 0.0212), A(0.545, 0.022, 0.0165), A(0.56, 0.0165, 0.0115), A(0.572, 0.009, 0.006)])], { n: 34, seg: 26, warp: (th, l) => 0.0018 * around(th, 1, l * 12, 9) });
       // Muñequera en la izquierda, dos pulseras finas en la derecha
-      for (const [a, b, c] of k > 0 ? [[0.5, 0.534, 0.075]] : [[0.503, 0.513, 0.09], [0.519, 0.531, 0.2]]) loft(rubber, [A(a, 0.026, 0.0215, 0, c * 0.4), A(a + 0.001, 0.0302, 0.0272, 0, c), A((a + b) / 2, 0.0306, 0.0272, 0, c * 1.2), A(b - 0.001, 0.0296, 0.0256, 0, c), A(b, 0.024, 0.019, 0, c * 0.4)], { n: 12, seg: 40, warp: (th) => 0.0004 * sin(th * 44) });
+      const slim = (q, o) => [max(0.0244, 0.0265 - 0.143 * (q - 0.47) + 0.0016) + o, max(0.0322, 0.0325 - 0.077 * (q - 0.47) + 0.0016) + o];
+      for (const [a, b, c] of k > 0 ? [[0.487, 0.517, 0.075]] : [[0.489, 0.499, 0.09], [0.505, 0.516, 0.2]]) loft(rubber, [A(a, ...slim(a, -0.004), 0, c * 0.4), A(a + 0.001, ...slim(a, 0), 0, c), A((a + b) / 2, ...slim((a + b) / 2, 0.0002), 0, c * 1.2), A(b - 0.001, ...slim(b, -0.0004), 0, c), A(b, ...slim(b, -0.005), 0, c * 0.4)], { n: 12, seg: 40, warp: (th) => 0.0004 * sin(th * 44) });
     }
     const hm = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-d[0], -d[1], -d[2]), new THREE.Vector3(-k, 0, 0)).setPosition(...arm(k, UP + FORE)); // palma hacia el cuerpo, pulgar adelante
     const b0 = new THREE.Vector3(), b1 = new THREE.Vector3(), b2 = new THREE.Vector3(); hm.extractBasis(b0, b1, b2); if (b0.clone().cross(b1).dot(b2) < 0) hm.makeBasis(b0.negate(), b1, b2).setPosition(...arm(k, UP + FORE));
-    // Con manga larga, el muñón de la mano se afina para que no atraviese el puño cuando la muñeca dobla
-    const cuffed = (g) => { if (girl) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < 0.006) continue; const q = 1 - 0.6 * smooth(0.006, 0.04, y); p.setXYZ(i, p.getX(i) * q, 0.006 + (y - 0.006) * 0.55, p.getZ(i) * q); } } return g; };
-    if (hands) solid(skin, cuffed(handGeometry(k < 0 ? 0.92 : 0.42, k > 0 ? 1 : -1, girl ? 0.9 : 1.02, k < 0 ? 0.9 : 0.3)), hm, k > 0 ? 'openL' : 'fistR');
-    if (hands && k < 0) solid(skin, cuffed(handGeometry(0.42, -1, girl ? 0.9 : 1.02, 0.3)), hm, 'openR');
-    if (hands && k > 0) { solid(skin, cuffed(barGeometry(1, girl ? 0.9 : 1.02)), hm, 'barL'); solid(skin, cuffed(barGeometry(1, girl ? 0.9 : 1.02, 0.75)), hm, 'nearL'); } // cerrada sobre una barra, y a punto de cerrarse
-    if (hands && k > 0) { solid(skin, cuffed(pinchGeometry(girl ? 0.9 : 1.02)), hm, 'pinchL'); held.size = girl ? 0.9 : 1.02; held.turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0))).invert(); }
+    // La muñeca dobla a lo largo de cinco centímetros: la mano va perdiendo peso hacia el antebrazo
+    const glove = (g, n) => solid(skin, g, hm, (x, y) => { const h = wristy(y); return { [n]: h, [n + 'f']: 1 - h }; }), size = girl ? 0.9 : 1.02;
+    if (hands && k < 0) { glove(handGeometry(0.92, -1, size, 0.9), 'fistR'); glove(handGeometry(0.42, -1, size, 0.3), 'openR'); glove(pinchGeometry(size, -1), 'pinchR'); }
+    if (hands && k > 0) { glove(handGeometry(0.42, 1, size, 0.3), 'openL'); glove(pinchGeometry(size), 'pinchL'); glove(barGeometry(1, size), 'barL'); glove(barGeometry(1, size, 0.75), 'nearL'); // las dos últimas: cerrada sobre una barra, y a punto de cerrarse
+      held.size = size; held.turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0))).invert(); }
     // Pierna del jean
     const leg = (y) => { const a = smooth(0.93 - THIGH + 0.06, 0.93 - THIGH - 0.06, y), b = smooth(0.15, 0.09, y), c = smooth(0.95, 0.84, y); return { hips: 1 - c, ['th' + s]: c * (1 - a), ['sh' + s]: a * (1 - b * 0.35), ['ft' + s]: a * b * 0.35 }; }, th0 = girl ? 0.92 : 1, sl = girl ? 0.86 : 1;
     const P = (x, y, z, rx, rz, sh = 1) => ({ p: [k * x, y, z], r: [rx, rz], w: leg(y), s: sh, e: 2.1 });
@@ -376,7 +380,10 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
   // Primera persona: la cabeza no se ve, pero sigue haciendo sombra
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); let first = false; const kept = {};
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), turnR = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0))).invert(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), rest = { L: new THREE.Vector3(...dir(1)), R: new THREE.Vector3(...dir(-1)) };
-  const RIGHT = ['fistR', 'openR'], BARS = ['barL', 'nearL'], BEND = 0.5, q5 = new THREE.Quaternion(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
+  const see = (n, on) => { J[n].scale.setScalar(on ? 1 : 1e-4); J[n + 'f'].scale.setScalar(on ? 1 : 1e-4); };
+  // El giro de la mano sobre el eje del brazo se reparte por el antebrazo, como cuando el radio cruza sobre el cúbito
+  const twist = () => { for (const s of ['L', 'R']) { const q = J['ha' + s].quaternion, a = 2 * Math.atan2(q.x * rest[s].x + q.y * rest[s].y + q.z * rest[s].z, q.w), t = Math.atan2(sin(a), cos(a)); J['tw' + s].quaternion.setFromAxisAngle(rest[s], t); J['tu' + s].quaternion.setFromAxisAngle(rest[s], t / 2); } };
+  const RIGHT = ['fistR', 'openR', 'pinchR'], BARS = ['barL', 'nearL'], BEND = 0.5, q5 = new THREE.Quaternion(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
   const now = { gait: 0, run: 0, down: 0, light: 0 };
   const api = {
     group, joints: J, meshes, scale: k0,
@@ -406,7 +413,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
         for (const [s, k] of [['L', 1], ['R', -1]]) { J['up' + s].rotation.z += k * (0.3 + (k < 0 ? 0.08 : 0)) * idle; J['up' + s].rotation.x -= 0.06 * idle; J['fo' + s].rotation.x -= (0.22 + (k < 0 ? 0.2 : 0)) * idle + snap * 0.35 * (k < 0 ? 1 : 0.3); J['fo' + s].rotation.z -= k * 0.12 * idle; J['ha' + s].rotation.x = (0.35 + 0.12 * sin(t * 1.3 + k)) * idle - snap * 0.5; }
         J.chest.rotation.z += -0.07 * idle; J.neck.rotation.z = 0.1 * idle + dir * snap * 0.5; J.neck.rotation.x += 0.16 * idle; J.head.rotation.z += 0.2 * idle + dir * snap * 0.9; J.head.rotation.y += dir * snap * 0.7; J.head.rotation.x -= 0.1 * idle - snap * 0.12;
       }
-      const c = 1 + breath * 0.35; J.chest.scale.set(1, 1, 1); if (meshes.top) J.spine.scale.set(1, 1, c); J.chest.scale.z = 1; return now;
+      const c = 1 + breath * 0.35; J.chest.scale.set(1, 1, 1); if (meshes.top) J.spine.scale.set(1, 1, c); J.chest.scale.z = 1; twist(); return now;
     },
     // Sentado en el piso, con las piernas cruzadas y las manos adelante
     floor() { J.hips.position.y = 0.105; J.hips.rotation.set(0, 0, 0); J.spine.rotation.x = 0.2; J.chest.rotation.x = 0.16; const D = v1.set(0, -1, 0); for (const [s, k] of [['L', 1], ['R', -1]]) { J['th' + s].quaternion.setFromUnitVectors(D, v2.set(k * 0.66, -0.03, 0.75).normalize()); J['sh' + s].quaternion.setFromUnitVectors(D, v3.set(k * -0.95, -0.1, k > 0 ? -0.08 : -0.42).normalize().applyQuaternion(q0.copy(J['th' + s].quaternion).invert())); J['ft' + s].rotation.set(0.5, 0, 0); J['up' + s].rotation.set(-0.5, 0, k * 0.02); J['fo' + s].rotation.set(-0.8, k * -0.4, 0); J['ha' + s].rotation.set(0.1, 0, 0); } },
@@ -415,18 +422,19 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
     // Sentado al volante: piernas hacia los pedales
     sit() { J.hips.position.y = 0.09; J.hips.rotation.x = -0.24; J.spine.rotation.x = 0.06; J.chest.rotation.x = 0.08; for (const [s, k] of [['L', 1], ['R', -1]]) { J['th' + s].rotation.set(-1.22, k * -0.06, k * 0.1); J['sh' + s].rotation.x = 0.82; J['ft' + s].rotation.x = 0.1; } },
     // Mano izquierda con la llave: on elige qué mano se ve. grip(p, q): dónde está la cabeza de la llave y cómo gira la mano (x pulgar, y muñeca, z palma)
-    pinch(on) { J.pinchL.scale.setScalar(on ? 1 : 1e-4); J.openL.scale.setScalar(on ? 1e-4 : 1); },
+    pinch(on) { see('pinchL', on); see('openL', !on); },
     // Las dos manos ocupadas. h: { L, R }, cada una { p: muñeca, q: hacia dónde mira la mano, k: cuánto manda }. En la derecha, x va al revés del pulgar
     hold(h) {
-      const free = 1 - Math.min(1, h.R.k * 4), show = free > 0.5 ? 'fistR' : h.R.as || 'openR'; for (const n of RIGHT) J[n].scale.setScalar(n === show ? 1 : 1e-4); const bar = BARS.includes(h.L.as) && h.L.k > 0 ? h.L.as : ''; for (const n of BARS) J[n].scale.setScalar(n === bar ? 1 : 1e-4); if (bar) J.openL.scale.setScalar(1e-4); J.lamp.scale.setScalar(free > 0.5 ? 1 : 1e-4);
+      const free = 1 - Math.min(1, h.R.k * 4), show = free > 0.5 ? 'fistR' : h.R.as || 'openR'; for (const n of RIGHT) see(n, n === show); const bar = BARS.includes(h.L.as) && h.L.k > 0 ? h.L.as : ''; for (const n of BARS) see(n, n === bar); if (bar) see('openL', false); J.lamp.scale.setScalar(free > 0.5 ? 1 : 1e-4);
       for (const s of ['L', 'R']) { const { p, q, k } = h[s], up = J['up' + s], home = s === 'L' ? shoulder : shoulderR; if (k <= 0) { up.position.copy(home); continue; } const fo = J['fo' + s], a = q2.copy(up.quaternion), b = q3.copy(fo.quaternion); 
         // La muñeca dobla hasta donde dobla una de verdad: de ahí en más gira el brazo entero, sin que la mano se despegue de lo que agarra
         const w = q5.copy(q), palm = v4.set(0, -0.088, 0.021).applyQuaternion(q).add(p), at = v5.copy(p); for (let i = 0; i < 4; i++) { api.reach(s, at, h.out ?? 0.7, 0.34); fo.updateWorldMatrix(true, false); v0.copy(rest[s]).applyQuaternion(fo.getWorldQuaternion(q0)).normalize(); v1.set(0, -1, 0).applyQuaternion(w); const bent = v1.angleTo(v0); const most = bar && s === 'L' ? 0.95 : BEND; if (bent < most + 0.02) break; q0.setFromUnitVectors(v1, v0); w.premultiply(q1.identity().slerp(q0, 1 - most / bent)); at.set(0, 0.088, -0.021).applyQuaternion(w).add(palm); }
         up.position.lerp(home, 1 - k); up.quaternion.slerpQuaternions(a, q4.copy(up.quaternion), k); fo.quaternion.slerpQuaternions(b, q4.copy(fo.quaternion), k); fo.updateWorldMatrix(true, false); fo.getWorldQuaternion(q0).invert(); J['ha' + s].quaternion.slerp(q0.multiply(q1.copy(w).multiply(s === 'L' ? held.turn : turnR)), k); }
+      twist();
     },
     // La mano pivotea sobre la llave para quedar en línea con el brazo
     wristFor(p, q, out, at = PINCH) { J.upL.getWorldPosition(v0); v0.y -= 0.12; v0.sub(p).negate(); v1.set(1, 0, 0).applyQuaternion(q); v0.addScaledVector(v1, -v0.dot(v1)).normalize(); v2.set(0, -1, 0).applyQuaternion(q); const a = v2.angleTo(v0); if (a > 0.6) v0.lerpVectors(v2, v0, 0.6 / a).normalize(); q.premultiply(q0.setFromUnitVectors(v2, v0)); return out.copy(at).multiplyScalar(-held.size).applyQuaternion(q).add(p); },
-    turnHand(q, k = 1) { J.foL.updateWorldMatrix(true, false); J.foL.getWorldQuaternion(q0).invert(); q1.copy(q).multiply(held.turn); J.haL.quaternion.slerp(q0.multiply(q1), k); },
+    turnHand(q, k = 1) { J.foL.updateWorldMatrix(true, false); J.foL.getWorldQuaternion(q0).invert(); q1.copy(q).multiply(held.turn); J.haL.quaternion.slerp(q0.multiply(q1), k); twist(); },
     // Lleva la muñeca a un punto del mundo, con el codo hacia abajo y afuera
     // `lean`: si el brazo no llega, adelanta el hombro
     reach(s, target, out = 0.5, lean = false) {
@@ -435,7 +443,7 @@ if (other) woman({ top, skin, face, hair, frame }, { append, arm, UP, FORE, THIG
       const d1 = v2.copy(T).multiplyScalar(cos(a)).addScaledVector(pole, sin(a)), d2 = v3.copy(T).multiplyScalar(D).addScaledVector(d1, -UP).normalize(); up.quaternion.copy(q0.setFromUnitVectors(rest[s], d1)); fo.quaternion.setFromUnitVectors(rest[s], d2.applyQuaternion(q1.copy(q0).invert()));
     },
   };
-  shoulder.copy(J.upL.position); shoulderR.copy(J.upR.position); for (const n of [...RIGHT, ...BARS]) J[n].scale.setScalar(n === 'fistR' ? 1 : 1e-4);
+  shoulder.copy(J.upL.position); shoulderR.copy(J.upR.position); for (const n of [...RIGHT, ...BARS]) see(n, n === 'fistR');
   api.pinch(false); api.pose({}); return api;
 }
 function twin(o) { const { roughness, ...p } = o, full = new THREE.MeshStandardMaterial(o), simple = new THREE.MeshLambertMaterial(p); full.userData.simple = simple; simple.userData.full = full; return full; }

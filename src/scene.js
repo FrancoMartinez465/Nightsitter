@@ -353,12 +353,13 @@ export async function createScene(canvas, reduced, onStep) {
   function embody(camera, w, t, dt, breathe) {
     const run = w.pace, k1 = w.bob * s.shake, dip = Math.cos(2 * w.phase), way = Math.sin(w.phase), low = w.crouched ? 0.55 : 1, pant = w.tired * s.shake, gasp = Math.sin(t * (1.5 + 4.5 * w.tired)) * pant;
     const by = -dip * (0.03 + 0.045 * run + 0.022 * w.tired) * k1 * low, bx = way * (0.026 + 0.03 * run) * k1 * low;
-    camera.position.set(w.x + bx * Math.cos(w.yaw), w.y + w.eye + breathe * (1 + 2 * pant) + by + gasp * 0.014, w.z - bx * Math.sin(w.yaw)); s.jolt *= Math.exp(-dt * 5); const jolt = s.jolt * Math.min(1, 0.35 + s.shake);
+    const lx = w.x - Math.sin(w.yaw) * (w.lean || 0), lz = w.z - Math.cos(w.yaw) * (w.lean || 0);
+    camera.position.set(lx + bx * Math.cos(w.yaw), w.y + w.eye + breathe * (1 + 2 * pant) + by + gasp * 0.014, lz - bx * Math.sin(w.yaw)); s.jolt *= Math.exp(-dt * 5); const jolt = s.jolt * Math.min(1, 0.35 + s.shake);
     camera.rotation.set(w.pitch + jolt * 0.05 * Math.sin(t * 47) + dip * (0.004 + 0.011 * run) * k1 + gasp * 0.01, w.yaw + way * (0.003 + 0.009 * run) * k1, -way * (0.006 + 0.012 * run) * k1 - w.side * 0.012 * s.shake, 'YXZ');
     const fov = s.fov + 6 * run * Math.min(1, s.shake); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
     s.light += ((s.torchOn ? 1 : 0) - s.light) * (1 - Math.exp(-dt * 9));
     const b = people[me], J = b.joints; b.pose({ gait: w.bob, run, down: smooth(1.62, 0.92, w.eye), light: s.light, phase: w.phase + Math.PI / 2 + 0.25, t, tired: w.tired, pitch: w.pitch }); b.firstPerson(true);
-    b.group.rotation.y = w.yaw + Math.PI; b.group.position.set(w.x, w.y, w.z); b.group.updateMatrixWorld(true); J.head.getWorldPosition(v); b.group.position.x += w.x - v.x + Math.sin(w.yaw) * 0.13; b.group.position.z += w.z - v.z + Math.cos(w.yaw) * 0.13;
+    b.group.rotation.y = w.yaw + Math.PI; b.group.position.set(lx, w.y, lz); b.group.updateMatrixWorld(true); J.head.getWorldPosition(v); b.group.position.x += lx - v.x + Math.sin(w.yaw) * 0.13; b.group.position.z += lz - v.z + Math.cos(w.yaw) * 0.13;
   }
 
   /* Adentro de la casa: otra escena, con sus luces. Se arma la primera vez que se entra */
