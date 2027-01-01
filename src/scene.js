@@ -366,7 +366,7 @@ export async function createScene(canvas, reduced, onStep) {
   function inHands(cam, w, t, dt, light, wide) {
     embody(cam, w, t, dt, reduced ? 0 : Math.sin(t * 1.1) * 0.008); cam.updateMatrixWorld(); const down = 1 - 0.7 * Math.min(1, Math.max(0, -w.pitch - 0.3) / 0.7), power = s.light * down;
     light.position.copy(cam.position).add(v.set(0.2, -0.16, 0.25).applyQuaternion(cam.quaternion)); wide.position.copy(light.position); cam.getWorldDirection(look); want.copy(cam.position).addScaledVector(look, 6); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 14)); light.target.position.copy(aim); light.intensity = 17 * power; wide.intensity = 7 * power;
-    const M = people[me].meshes; for (const n of ['skin', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n].material; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(1 - 0.75 * s.light); }
+    const M = people[me].meshes; for (const n of ['skin', 'flesh', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n]?.material; if (!c) continue; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(1 - 0.75 * s.light); }
     people[me].pinch(false); people[me].hold(indoors.chores.arms(cam, w, s.paused ? 0 : dt, people[me].handSize));
   }
   function build() { if (indoors) return; indoors = createInterior({ renderer, onStep, body: inHands }); indoors.quality(QUALITY[quality]); setLite(quality === 'low', indoors.scene); }
@@ -401,7 +401,7 @@ export async function createScene(canvas, reduced, onStep) {
       embody(camera, w, t, dt, breathe); scares.update(dt, w, s);
       moon.target.position.set(w.x, w.y, w.z - 2); moon.position.copy(moon.target.position).addScaledVector(MOON, 1.7); moon.shadow.needsUpdate = true; torch.shadow.needsUpdate = torch.castShadow; stalk(t, dt);
       camera.updateMatrixWorld(); note.update(s.paused ? 0 : dt, camera, s.light, s.houseLit ? 1 : 0); first.update(s.paused ? 0 : dt, camera, 0, 1.15); people[me].meshes.metal.visible = first.st.step === 3 && first.st.t > 0.98;
-      { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v), me2 = people[me]; me2.pinch(note.turning && k > 0.02 && note.pinching); if (note.turning) me2.wristFor(gripAt.copy(v), note.gq, v, note.gp); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, note.turning ? note.elbow : 0.45, note.turning); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); if (note.turning) me2.turnHand(note.gq, k); } }
+      { const J = people[me].joints, k = (first.st.step && first.st.away < 1 ? first : note).hand(v), me2 = people[me]; me2.pinch(note.turning && k > 0.02, !note.pinching); if (note.turning) me2.wristFor(gripAt.copy(v), note.gq, v, note.gp); if (k > 0) { const a = holdA.copy(J.upL.quaternion), c = holdB.copy(J.foL.quaternion); people[me].reach('L', v, note.turning ? note.elbow : 0.45, note.turning); J.upL.quaternion.slerpQuaternions(a, J.upL.quaternion.clone(), k); J.foL.quaternion.slerpQuaternions(c, J.foL.quaternion.clone(), k); if (note.turning) me2.turnHand(note.gq, k); } }
     }
     camera.updateMatrixWorld(); sky.position.copy(camera.position); trail.update(camera.position.z, t, reduced); if (s.walking) { lowY += (w.y - lowY) * (1 - Math.exp(-dt * 1.5)); heaven.low(0.03, lowY - 0.3); }
 
@@ -430,7 +430,7 @@ export async function createScene(canvas, reduced, onStep) {
       const far = Math.hypot(w.x - car.position.x, w.z - car.position.z), k = smooth(46, 16, far); car.visible = k > 0; for (const [m, o] of shine) m.opacity = o * k; beams.intensity = 150 * k;
     } else { car.visible = true; for (const [m, o] of shine) m.opacity = o; }
     if (act?.kind === 'face') { torch.intensity *= 0.05; halo.intensity *= 0.1; } // de cerca la linterna no la quema
-    { const near = s.walking ? Math.min(1, (1 - 0.9 * s.light * Math.min(1, power)) / down) : 1, M = people[me].meshes; for (const n of ['skin', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n].material; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(n === 'rubber' || n === 'shoe' ? (s.walking ? 1 - 0.7 * s.light * Math.min(1, power) : 1) : near); } } // la mano queda detrás del foco
+    { const near = s.walking ? Math.min(1, (1 - 0.9 * s.light * Math.min(1, power)) / down) : 1, M = people[me].meshes; for (const n of ['skin', 'flesh', 'top', 'metal', 'rubber', 'shoe']) { const c = M[n]?.material; if (!c) continue; (c.userData.base ??= c.color.clone()); c.color.copy(c.userData.base).multiplyScalar(n === 'rubber' || n === 'shoe' ? (s.walking ? 1 - 0.7 * s.light * Math.min(1, power) : 1) : near); } } // la mano queda detrás del foco
     if (!s.walking && s.view === 'characters' && s.person != null) { // el elegido queda iluminado desde un costado
       torch.position.copy(camera.position).add(v.set(people[s.person].side * 1.2, 0.8, 0.2)); want.set(spots[s.person][0], 1.02, spots[s.person][1]); aim.lerp(want, reduced ? 1 : 1 - Math.exp(-dt * 7)); torch.target.position.copy(aim); torch.angle = 0.42; torch.intensity = 9; halo.position.copy(camera.position); halo.angle = 0.7; halo.intensity = 12;
     }

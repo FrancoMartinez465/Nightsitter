@@ -2,7 +2,7 @@
 // Pasos en la puerta: 0 pegada, 1 leyendo, 2 dada vuelta, 3 con la llave en la mano, 4 abriendo.
 // Pasos en el árbol: 0 clavada, 1 leyendo, 2 guardada, 3 agarrando la linterna.
 import * as THREE from 'three';
-import { PINCH, PALM } from './hand.js';
+import { PINCH, KNOB } from './arms.js';
 import { canvas, tex } from './textures.js';
 import { drawing } from './drawing.js';
 
@@ -117,8 +117,8 @@ export function createNote({ scene, house, door, lock, lamp, mount, renderer }) 
       // A la cerradura con el paletón para abajo y dos medias vueltas con la muñeca. La llave queda puesta; la mano pasa al picaporte, lo gira y empuja
       if (step > 3) { const go = smooth(0, 0.9, st.put), out = 0.05 * (1 - smooth(0.8, 1, st.put)), turn = 1.2 * smooth(1.15, 1.5, st.t) + 0.85 * smooth(1.75, 2.1, st.t);
         inDoor(P, lock.x, lock.y, lock.z + 0.022 + out, Q); Q.multiply(qb.setFromAxisAngle(B.set(0, 0, 1), turn - Math.PI / 2)).multiply(qb.setFromAxisAngle(B.set(1, 0, 0), Math.PI / 2)); KP.set(-0.2, -0.42, -0.26).applyQuaternion(eq).add(eye).lerp(P, go); KQ.copy(Q);
-        grab.set(0, 0.026, 0).applyQuaternion(KQ).add(KP); gq.copy(KQ).multiply(HOLD); gp.copy(PINCH);
-        const h = smooth(2.2, 2.68, st.t); if (h > 0) { door.rotation.y = swing(Math.min(st.open, 0.085)); /* la mano acompaña el empujón y suelta; la puerta sigue sola */ inDoor(knobAt, lock.x, lock.y + 0.135, 0.182 + 0.07 * Math.sin(Math.PI * h), knobQ); knobQ.multiply(qb.setFromAxisAngle(B.set(0, 0, 1), -0.3 - 0.6 * smooth(2.7, 2.98, st.t))).multiply(qb.setFromAxisAngle(B.set(1, 0, 0), Math.PI)); grab.lerp(knobAt, h); gq.slerp(knobQ, h); gp.lerp(PALM, h); door.rotation.y = swing(st.open); door.updateWorldMatrix(false, true); } }
+        grab.set(0, 0.026, 0).applyQuaternion(KQ).add(KP); gq.copy(KQ).multiply(HOLD); gp.copy(PINCH.at);
+        const h = smooth(2.2, 2.68, st.t); if (h > 0) { door.rotation.y = swing(Math.min(st.open, 0.085)); /* la mano acompaña el empujón y suelta; la puerta sigue sola */ inDoor(knobAt, lock.x, lock.y + 0.135, 0.182 + 0.07 * Math.sin(Math.PI * h), knobQ); knobQ.multiply(qb.setFromAxisAngle(B.set(0, 0, 1), -0.3 - 0.6 * smooth(2.7, 2.98, st.t))).multiply(qb.setFromAxisAngle(B.set(1, 0, 0), Math.PI)); grab.lerp(knobAt, h); gq.slerp(knobQ, h); gp.lerp(KNOB.at, h); door.rotation.y = swing(st.open); door.updateWorldMatrix(false, true); } }
       key.position.copy(KP); key.quaternion.copy(KQ); key.visible = step > 0 && !(step === 3 && away >= 1);
       if (step < 4) door.rotation.y = 0;
     },
