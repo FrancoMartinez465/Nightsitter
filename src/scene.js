@@ -381,9 +381,11 @@ export async function createScene(canvas, reduced, onStep) {
   }
   function enterHouse() {
     build(); peekRT.setSize(4, 4); peeked = false;
-    note.stop(); first.stop(); haunt(null); s.walking = false; s.inside = true; s.light = 0; s.torchOn = false; people.forEach((p, i) => { p.group.visible = i === me; }); indoors.scene.add(people[me].group); people[me].meshes.metal.visible = true; indoors.resize(W / H); aim.set(0, 1.5, -6); indoors.start(); renderer.setRenderTarget(target); return indoors.ready();
+    note.stop(); first.stop(); haunt(null); s.walking = false; s.inside = true; s.light = 0; s.torchOn = false; people.forEach((p, i) => { p.group.visible = i === me; }); indoors.scene.add(people[me].group); people[me].meshes.metal.visible = true; indoors.resize(W / H); aim.set(0, 1.5, -6); indoors.start(); renderer.setRenderTarget(target); casts(false); return indoors.ready(true);
   }
-  function leaveHouse() { if (!s.inside) return; s.inside = false; post2.uniforms.contactOn.value = contact.on ? 1 : 0; people[me].hold({ L: { k: 0 }, R: { k: 0 } }); people.forEach((p) => scene.add(p.group)); }
+  // Adentro tu cuerpo no hace sombra: las de la casa no se rehacen en cada cuadro, y la tuya quedaba congelada en la pared
+  function casts(on) { for (const m of Object.values(people[me].meshes)) { m.userData.casts ??= m.castShadow; m.castShadow = on && m.userData.casts; } }
+  function leaveHouse() { if (!s.inside) return; s.inside = false; casts(true); post2.uniforms.contactOn.value = contact.on ? 1 : 0; people[me].hold({ L: { k: 0 }, R: { k: 0 } }); people.forEach((p) => scene.add(p.group)); }
 
   function frame(t, dt) {
     if (s.inside) { indoors.update(s.paused ? 0 : dt, t, s, reduced); if (contact.on) post2.uniforms.contactOn.value = 1 - 0.75 * indoors.chores.chill; /* la luz de la heladera llega a los rincones */ return finish(indoors.scene, indoors.camera, t, dt); }

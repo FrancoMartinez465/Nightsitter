@@ -21,7 +21,7 @@ export function createBeats({ stage, audio, talk, caption, light }) {
     { id: 'figure', z: 166, lead: 2.5, end: 144, hold: 2.5, see: true, do: () => { stage.haunt('peek'); audio.twig(0.35); caption('[algo se mueve, adelante]', 3000); } },
     { id: 'gone', z: stage.figureAt + 8.5, lead: 2.2, end: stage.figureAt, hold: 2.8, only: () => done.has('figure!'), do: () => { stage.haunt('leave'); later(0.9, () => audio.twig(0.35)); } },
     { id: 'knocks', z: 134, lead: 1, end: 112, hold: 4.8, do: () => { audio.knocks(); caption('[golpes contra un árbol, cada vez más cerca]', 4200); } },
-    { id: 'mama', z: 121, lead: 1, end: 88, hold: 6.6, do: () => { audio.mimic(light.mama()); caption('[la voz de tu mamá, entre los árboles] «Ma, abrime»', 4200); later(4.1, () => say('¿Ma?', 2000)); } },
+    { id: 'mama', z: 121, lead: 1, end: 88, hold: 10.5, do: () => { audio.mimic(light.mama()); caption('[algo imita la voz de tu mamá, entre los árboles] «Ma, abrime»', 4600); later(4.1, () => say('¿Ma? No, no puede ser ella.', 2600)); later(7, () => say('Eso es lo que escuchó anoche en el patio. Las mismas palabras.', 3800)); } },
     { id: 'cross', z: 101, lead: 0.6, end: 76, hold: 5, see: true, do: () => { stage.haunt('cross'); caption('[alguien corre entre las hojas]', 2600); } },
     { id: 'whistle', z: 89, end: 70, hold: 3, do: () => { audio.whistle(0.5); caption('[un silbido, atrás tuyo]', 3600); } },
     { id: 'eyes', z: 81, end: 69, hold: 1.5, see: true, do: () => stage.scares.eyes(() => { audio.twig(-0.5); later(0.35, () => audio.twig(-0.7)); caption('[algo se escapa entre los árboles]', 2600); }) },

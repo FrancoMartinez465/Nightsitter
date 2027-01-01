@@ -113,6 +113,7 @@ export function createPlan(b, M) {
 
 // Altura del piso. Hay varios pisos uno arriba del otro: vale el que está más cerca de donde venís pisando.
 export function groundAt(x, z, y) {
+  if (z > 0.06 && y > -1 && y < 1.5) return -0.16; // la galería está un escalón más abajo
   const S = STAIR, C = CELLAR, list = [], inStrip = x > S.x0 - 0.06 && x < S.x1 + 0.06;
   if (inStrip && z < S.z0 && z > S.z1) list.push((UP * (S.z0 - z)) / (S.z0 - S.z1)); else list.push(UP);
   if (!inStrip || z > S.z0 || (z < C.z0 && z > -7.75) || x > S.x1) list.push(0);
