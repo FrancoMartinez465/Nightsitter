@@ -64,7 +64,7 @@ export const createGrade = () => new THREE.ShaderMaterial({
     vec3 c=texture2D(t,u).rgb;vec2 px=1./size;
     // Enfoque: realza los bordes finos sin tocar los brillos fuertes
     vec3 soft=(texture2D(t,u+vec2(px.x,0.)).rgb+texture2D(t,u-vec2(px.x,0.)).rgb+texture2D(t,u+vec2(0.,px.y)).rgb+texture2D(t,u-vec2(0.,px.y)).rgb)*.25;c=max(c+clamp((c-soft)*sharp/(1.+max(dot(c,vec3(.33)),dot(soft,vec3(.33)))*6.),-c*.35,c*.35+.004),0.);
-    if(contactOn>.5){float o=texture2D(contact,u).r;c*=mix(vec3(1.),mix(vec3(.05,.06,.08),vec3(1.),o),.85*(1.-smoothstep(.8,2.5,dot(c,vec3(.33)))));}
+    if(contactOn>.05){float o=texture2D(contact,u).r;c*=mix(vec3(1.),mix(vec3(.05,.06,.08),vec3(1.),o),.85*contactOn*(1.-smoothstep(.8,2.5,dot(c,vec3(.33)))));}
     if(fogOn>.5){vec4 f=haze();c=c*f.a+f.rgb;}
     if(glowOn>.5)c+=texture2D(glow,u).rgb*.22;
     c*=bright*(1.-dark);c*=1.-r*(.95+tired*1.5);

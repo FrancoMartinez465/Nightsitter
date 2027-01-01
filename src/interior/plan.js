@@ -48,7 +48,7 @@ export function createPlan(b, M) {
   const hole = (a, z, o = {}) => ({ a, b: z, lo: 0, hi: 2.06, ...o }), [H0, H1] = HALL, S = STAIR;
 
   /* Acabados */
-  const hall = { hi: M.paperHall, lo: M.wainscot, h: 1.02, trim: M.dark }, living = { hi: M.log, logs: M.log }, dining = { hi: M.paperDining, lo: M.wainscot, h: 0.98, trim: M.dark }, kitchen = { hi: M.cream, lo: M.beadboard, h: 1.15, trim: M.trim }, tiled = { hi: M.cream, lo: M.tile, h: 1.36, trim: M.white, crown: false }, kids = { hi: M.paperKids, lo: M.beadboard, h: 0.9, trim: M.white }, parents = { hi: M.paperParents, trim: M.dark }, rock = { hi: M.stone, crown: false }, planks = { hi: M.plank };
+  const hall = { hi: M.paperHall, lo: M.wainscot, h: 1.02, trim: M.dark }, living = { hi: M.log, logs: M.log }, dining = { hi: M.paperDining, lo: M.wainscot, h: 0.98, trim: M.dark }, kitchen = { hi: M.paperKitchen, lo: M.beadboard, h: 1.15, trim: M.trim }, tiled = { hi: M.cream, lo: M.tile, h: 1.36, trim: M.white, crown: false }, kids = { hi: M.paperKids, lo: M.beadboard, h: 0.9, trim: M.white }, parents = { hi: M.paperParents, trim: M.dark }, rock = { hi: M.stone, crown: false }, planks = { hi: M.plank };
 
   /* Planta baja */
   for (const [a, z, c, d] of [[X0, S.x0, Z1, 0], [H1, X1, Z1, 0], [S.x0, H1, S.z0, 0], [S.x0, H1, Z1, CELLAR.z0]]) floor(a, z, c, d, 0, M.floor); // los baños y la cocina van encima; el hueco es la bajada al sótano

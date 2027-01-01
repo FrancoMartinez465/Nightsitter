@@ -250,6 +250,7 @@ const SFX = {
   fry() { for (let i = 0; i < 14; i++) hit(R(3500, 7000), 0.14, 0.32 * (1 - i / 16), 0.7, i * 0.05); }, log() { hit(170, 0.14, 1.1, 2.5); hit(620, 0.08, 0.6, 3, 0.05); for (let i = 0; i < 8; i++) hit(R(1800, 5200), 0.02, 0.4, 3, 0.25 + Math.random() * 0.8); },
   wash() { for (let i = 0; i < 18; i++) hit(R(1200, 3400), 0.14, 0.2 * Math.sin(((i + 1) / 19) * 3.14), 0.7, i * 0.07); for (const w of [0.4, 0.75]) hit(2700, 0.08, 0.14, 7, w); ping(1250, 0.2, 0.02, 1.25); }, tick() { ping(880, 0.5, 0.022); ping(1318, 0.7, 0.02, 0.12); }, page() { rustle(0.7); }, eat() { for (let i = 0; i < 9; i++) { ping(R(1700, 3600), 0.12, 0.016, i * 0.24 + Math.random() * 0.1); if (i % 3 === 0) hit(1900, 0.03, 0.2, 4, i * 0.24); } },
 };
+Object.assign(SFX, { match() { for (let i = 0; i < 5; i++) hit(R(2600, 4200), 0.05, 0.3 - i * 0.04, 0.9, i * 0.03); hit(1500, 0.5, 0.22, 0.6, 0.16); } }); // el fósforo
 export const sfx = (name) => SFX[name]?.();
 // La olla y la sartén, mientras están al fuego. k: 0 apagado, 1 al lado
 const LOOPS = { boil: [420, 1.2, 0.3], fry: [5200, 0.5, 0.1] }, loops = {};
